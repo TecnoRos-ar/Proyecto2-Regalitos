@@ -135,11 +135,20 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         auto conn = pool.acquire();
         pqxx::work tx{*conn};
         auto u = auth::find_by_email(tx, email);
-        if (!u) return crow::response{401, R"({"error":"credenciales inválidas"})"};
-        if (!u->active)
+        // REG-HAL-51 y 52: sin cuenta, o con cuenta inactiva y clave equivocada, la respuesta y el
+        // tiempo son los mismos; el estado de la cuenta solo se informa a quien tiene la clave.
+        static const std::string dummy_hash = auth::crypto::hash_password("regalitos-sin-cuenta");
+        if (!u) {
+            auth::crypto::verify_password(pass, dummy_hash);
+            return crow::response{401, R"({"error":"credenciales inválidas"})"};
+        }
+        if (!u->active) {
+            if (!auth::crypto::verify_password(pass, u->password_hash))
+                return crow::response{401, R"({"error":"credenciales inválidas"})"};
             return crow::response{403, u->pending
                 ? R"({"error":"tu cuenta está pendiente de aprobación de un administrador"})"
                 : R"({"error":"usuario deshabilitado"})"};
+        }
         if (is_locked(tx, u->id)) return locked_resp();
 
         if (!auth::crypto::verify_password(pass, u->password_hash)) {
