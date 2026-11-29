@@ -378,6 +378,9 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             "session_version = session_version + 1, failed_attempts = 0, locked_until = NULL "
             "WHERE id = $2 RETURNING session_version",
             new_hash, u->id)[0][0].as<int>();
+        // REG-HAL-53: los enlaces de recuperación pedidos antes del cambio dejan de servir.
+        db::exec(tx, "UPDATE password_resets SET used_at = now() "
+                     "WHERE user_id = $1 AND used_at IS NULL", u->id);
         auth::log_audit(tx, u->id, "password.change", {{"ip", auth::client_ip(req)}});
         tx.commit();
 
