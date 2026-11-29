@@ -5,6 +5,7 @@
 #include "db/pool.hpp"
 #include "auth/middleware.hpp"
 #include "auth/user_repo.hpp"
+#include <algorithm>
 #include <set>
 
 using njson = nlohmann::json;
@@ -13,16 +14,20 @@ using namespace crow;
 static constexpr std::size_t MAX_STATE_BYTES = 2 * 1024 * 1024;
 static constexpr int HISTORY_KEEP = 500;
 
-// Cuántos id de `before` no están en `after`.
+// Cuántos elementos de `before` no están en `after`. Los que no tienen id string
+// (REG-HAL-54) no se pueden seguir uno a uno: se compara la cantidad.
 static int missing_ids(const njson& before, const njson& after) {
+    auto has_id = [](const njson& x) { return x.is_object() && x.contains("id") && x["id"].is_string(); };
     std::set<std::string> now;
-    for (auto& x : after)
-        if (x.is_object() && x.contains("id") && x["id"].is_string()) now.insert(x["id"].get<std::string>());
-    int n = 0;
+    int sin_id_ahora = 0;
+    for (auto& x : after) { if (has_id(x)) now.insert(x["id"].get<std::string>()); else ++sin_id_ahora; }
+    int n = 0, sin_id_antes = 0;
     if (!before.is_array()) return 0;
-    for (auto& x : before)
-        if (x.is_object() && x.contains("id") && x["id"].is_string() && !now.count(x["id"].get<std::string>())) ++n;
-    return n;
+    for (auto& x : before) {
+        if (!has_id(x)) ++sin_id_antes;
+        else if (!now.count(x["id"].get<std::string>())) ++n;
+    }
+    return n + std::max(0, sin_id_antes - sin_id_ahora);
 }
 static void snapshot(pqxx::work& tx, const std::string& value, const std::string& user,
                      const std::string& reason) {
