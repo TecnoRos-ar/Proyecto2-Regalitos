@@ -59,6 +59,9 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
   `ADMIN_PASSWORD` es la de ejemplo o tiene menos de 12 caracteres.
 - HTTPS: lo da la plataforma (Render) o un proxy delante (Caddy/Nginx). Con `APP_URL=https://…`
   la cookie de sesión lleva `Secure`.
+- Proxy: los topes por conexión (registro, recuperación) usan la IP de la conexión. Detrás de un
+  proxy de confianza hay que poner `TRUST_PROXY=1`: entonces se toma la última dirección de
+  `X-Forwarded-For` (la que agrega el proxy). En Render se activa solo.
 - Correo: `MAIL_PROVIDER` (resend|brevo), `MAIL_API_KEY`, `MAIL_FROM` con dominio verificado.
   `MAIL_PROVIDER=log` escribe el enlace de recuperación en la salida (solo pruebas locales).
 - Migraciones: la imagen las aplica al arrancar. Sin imagen: `DATABASE_URL=… scripts/migrate.sh`.

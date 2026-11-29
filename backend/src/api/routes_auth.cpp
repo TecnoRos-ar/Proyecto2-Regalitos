@@ -59,11 +59,6 @@ static void set_cookie(crow::response& res, const std::string& token, int ttl) {
 static void clear_cookie(crow::response& res) {
     res.set_header("Set-Cookie", "session=" + cookie_attrs() + "; Max-Age=0");
 }
-static std::string client_ip(const crow::request& req) {
-    auto xff = req.get_header_value("X-Forwarded-For");
-    if (!xff.empty()) return xff.substr(0, xff.find(','));
-    return req.remote_ip_address;
-}
 static std::string str_field(const njson& b, const char* k) {
     if (!b.contains(k) || !b[k].is_string()) return {};
     return b[k].get<std::string>();
@@ -290,7 +285,7 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         if (name.size() > 120)
             return crow::response{400, R"({"error":"nombre demasiado largo"})"};
 
-        auto ip   = client_ip(req);
+        auto ip   = auth::client_ip(req);
         auto hash = auth::crypto::hash_password(pass);
         auto conn = pool.acquire();
         pqxx::work tx{*conn};
@@ -374,7 +369,7 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             "session_version = session_version + 1, failed_attempts = 0, locked_until = NULL "
             "WHERE id = $2 RETURNING session_version",
             new_hash, u->id)[0][0].as<int>();
-        auth::log_audit(tx, u->id, "password.change", {{"ip", client_ip(req)}});
+        auth::log_audit(tx, u->id, "password.change", {{"ip", auth::client_ip(req)}});
         tx.commit();
 
         crow::response res{200, R"({"ok":true})"};

@@ -9,6 +9,7 @@
 #include "db/pool.hpp"
 #include "auth/crypto.hpp"
 #include "auth/user_repo.hpp"
+#include "auth/middleware.hpp"
 #include "mail/mailer.hpp"
 #include "config.hpp"
 
@@ -51,12 +52,6 @@ static std::string base_url() {
     if (u.empty()) u = env("RENDER_EXTERNAL_URL", "");
     while (!u.empty() && u.back() == '/') u.pop_back();
     return u;
-}
-
-static std::string client_ip(const crow::request& req) {
-    auto xff = req.get_header_value("X-Forwarded-For");
-    if (!xff.empty()) return xff.substr(0, xff.find(','));
-    return req.remote_ip_address;
 }
 
 static mail::Message reset_email(const std::string& to, const std::string& link) {
@@ -111,7 +106,7 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
                 "SELECT count(*), count(*) FILTER (WHERE requested_ip = $2) "
                 "FROM password_resets "
                 "WHERE user_id = $1 AND created_at > now() - interval '1 hour'",
-                u->id, client_ip(req));
+                u->id, auth::client_ip(req));
             if (rc[0][0].as<int>() >= MAX_PER_HOUR || rc[0][1].as<int>() >= MAX_PER_HOUR_IP) {
                 tx.commit(); return generic();
             }
@@ -125,9 +120,9 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             db::exec(tx,
                 "INSERT INTO password_resets (user_id, token_hash, expires_at, requested_ip) "
                 "VALUES ($1, $2, now() + make_interval(mins => $3), $4)",
-                u->id, sha256_hex(token), RESET_TTL_MIN, client_ip(req));
+                u->id, sha256_hex(token), RESET_TTL_MIN, auth::client_ip(req));
             auth::log_audit(tx, u->id, "password_reset_requested",
-                            {{"ip", client_ip(req)}});
+                            {{"ip", auth::client_ip(req)}});
             tx.commit();
         }
 
@@ -201,7 +196,7 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             "UPDATE password_resets SET used_at = now() "
             "WHERE user_id = $1 AND used_at IS NULL", user_id);
         auth::log_audit(tx, user_id, "password_reset_completed",
-                        {{"ip", client_ip(req)}});
+                        {{"ip", auth::client_ip(req)}});
         tx.commit();
 
         return crow::response{200, R"({"ok":true})"};

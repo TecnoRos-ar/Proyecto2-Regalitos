@@ -40,6 +40,18 @@ std::optional<AuthCtx> get_user(const crow::request& req, ConnectionPool& pool) 
     return AuthCtx{ u->id, u->email, u->role };
 }
 
+std::string client_ip(const crow::request& req) {
+    bool proxy = env("TRUST_PROXY", "") == "1" || !env("RENDER", "").empty();
+    auto xff = req.get_header_value("X-Forwarded-For");
+    if (proxy && !xff.empty()) {
+        auto last = xff.find_last_of(',');
+        auto ip = xff.substr(last == std::string::npos ? 0 : last + 1);
+        auto a = ip.find_first_not_of(' ');
+        if (a != std::string::npos) return ip.substr(a, ip.find_last_not_of(' ') - a + 1);
+    }
+    return req.remote_ip_address;
+}
+
 crow::response unauthorized() {
     return crow::response{401, R"({"error":"no autorizado"})"};
 }
