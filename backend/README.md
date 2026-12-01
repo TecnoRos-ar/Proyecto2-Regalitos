@@ -59,7 +59,8 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
   `ADMIN_PASSWORD` es la de ejemplo o tiene menos de 12 caracteres.
 - HTTPS: lo da la plataforma (Render) o un proxy delante (Caddy/Nginx). Con `APP_URL=https://…`
   la cookie de sesión lleva `Secure`.
-- Correo: `MAIL_PROVIDER` (resend|brevo), `MAIL_API_KEY`, `MAIL_FROM` con dominio verificado.
+- Correo: `MAIL_PROVIDER` (resend|brevo|smtp), `MAIL_API_KEY`, `MAIL_FROM`. Con Gmail: `MAIL_PROVIDER=smtp`,
+  `MAIL_FROM=Regalitos <cuenta@gmail.com>` y en `MAIL_API_KEY` la contraseña de aplicación de esa cuenta.
   `MAIL_PROVIDER=log` escribe el enlace de recuperación en la salida (solo pruebas locales).
 - Migraciones: la imagen las aplica al arrancar. Sin imagen: `DATABASE_URL=… scripts/migrate.sh`.
 - Respaldo: `scripts/backup.sh` (pg_dump, guarda 14 días). Ejemplo de cron en el script.
@@ -71,6 +72,6 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
   `BASE=http://127.0.0.1:8080 ADMIN_EMAIL=… ADMIN_PASSWORD=… python3 -I tests/e2e_cuentas.py`
 
 Todas las rutas /api/* (salvo /api/auth/login, totp y password) requieren sesión.
-La recuperación de contraseña usa APP_URL y, para enviar el correo, MAIL_PROVIDER (resend o brevo), MAIL_API_KEY y MAIL_FROM. Sin esas tres no se envía correo:
+La recuperación de contraseña usa APP_URL y, para enviar el correo, MAIL_PROVIDER (resend, brevo o smtp para Gmail), MAIL_API_KEY y MAIL_FROM. Sin esas tres no se envía correo:
 el enlace se escribe en la salida del servidor (solo para pruebas).
 Tras 5 intentos fallidos (password o 2FA) la cuenta se bloquea 15 minutos.
