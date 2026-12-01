@@ -16,9 +16,6 @@ find_package(Threads REQUIRED)
 find_package(CURL REQUIRED)
 
 # ---- Binario principal ----
-# Librería QR (Nayuki, dominio público)
-add_library(qrcodegen STATIC third_party/qrcodegen.cpp)
-target_include_directories(qrcodegen PUBLIC third_party)
 
 file(GLOB_RECURSE SRC CONFIGURE_DEPENDS src/*.cpp)
 
@@ -35,7 +32,6 @@ target_link_libraries(regalitos PRIVATE
     OpenSSL::Crypto
     unofficial-sodium::sodium
     CURL::libcurl
-    qrcodegen
 )
 
 target_compile_options(regalitos PRIVATE

@@ -9,11 +9,9 @@ namespace auth {
 
 struct User {
     std::string id, email, name, role, password_hash;
-    bool active = true, totp_enabled = false;
-    std::optional<std::string> totp_secret;
+    bool active = true, email_verified = true;
     int failed_attempts = 0;
     int session_version = 0;
-    bool pending = false;
     std::optional<std::string> locked_until;
     std::string password_changed_at;
 };

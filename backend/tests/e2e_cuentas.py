@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Pruebas de punta a punta: registro, login con 2FA, cambio de contraseña,
-permisos por rol sobre /api/state, historial y cookie de sesión.
+"""Pruebas de punta a punta: registro con confirmación de correo, login simple, bloqueo por
+cuenta y conexión, cambio de contraseña, permisos por rol sobre /api/state, historial y cookie.
 
-Uso (backend recién levantado sobre una base vacía, con COOKIE_SECURE=1):
-    BASE=http://127.0.0.1:8080 ADMIN_EMAIL=... ADMIN_PASSWORD=... python3 -I tests/e2e_cuentas.py
+Uso (backend recién levantado sobre una base vacía, con COOKIE_SECURE=1, TRUST_PROXY=1 y
+MAIL_PROVIDER=log, guardando su salida en SERVER_LOG):
+    BASE=http://127.0.0.1:8080 ADMIN_EMAIL=... ADMIN_PASSWORD=... SERVER_LOG=/ruta/salida.log \
+      python3 -I tests/e2e_cuentas.py
 Sale con código 1 si falla algún paso.
 """
-import base64, hashlib, hmac, json, os, secrets, struct, sys, time
+import json, os, re, secrets, sys, time
 import urllib.request, urllib.error
 
 BASE = os.environ.get("BASE", "http://127.0.0.1:8080")
 ADMIN_EMAIL = os.environ["ADMIN_EMAIL"]
 ADMIN_PASSWORD = os.environ["ADMIN_PASSWORD"]
+SERVER_LOG = os.environ["SERVER_LOG"]
 FALLAS = []
 
 
@@ -46,43 +49,37 @@ def cookie_de(set_cookie):
     return set_cookie.split(";")[0].split("=", 1)[1] if set_cookie.startswith("session=") else ""
 
 
-def totp(secreto, desfase=0):
-    clave = base64.b32decode(secreto + "=" * (-len(secreto) % 8))
-    paso_t = int(time.time()) // 30 + desfase
-    h = hmac.new(clave, struct.pack(">Q", paso_t), hashlib.sha1).digest()
-    o = h[-1] & 15
-    return "%06d" % ((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1000000)
+def ultimo_enlace(ruta, desde=0):
+    """Último enlace /ruta?token=... que el servidor escribió (MAIL_PROVIDER=log)."""
+    for _ in range(30):
+        with open(SERVER_LOG, encoding="utf-8", errors="replace") as f:
+            f.seek(desde)
+            hallados = re.findall(r"/" + ruta + r"\?token=([0-9a-f]{64})", f.read())
+        if hallados:
+            return hallados[-1]
+        time.sleep(0.2)
+    return None
 
 
-def entrar_nuevo(email, clave):
-    """Login de una cuenta sin 2FA: configura el 2FA y devuelve (cookie, secreto, código usado)."""
-    _, c, _ = llamar("POST", "/api/auth/login", {"email": email, "password": clave})
-    tmp = c["tmp"]
-    _, c, _ = llamar("POST", "/api/auth/totp/setup", {"tmp": tmp})
-    sec = c["secret"]
-    cod = totp(sec)
-    st, _, sc = llamar("POST", "/api/auth/totp/enable", {"tmp": tmp, "code": cod})
-    assert st == 200, st
-    return cookie_de(sc), sec, cod, sc
+def tam_log():
+    return os.path.getsize(SERVER_LOG)
 
 
-# ---------- admin ----------
-ADM, ADM_SEC, _, sc = entrar_nuevo(ADMIN_EMAIL, ADMIN_PASSWORD)
+def entrar(email, clave, ip=None):
+    st, b, sc = llamar("POST", "/api/auth/login", {"email": email, "password": clave},
+                       headers={"X-Forwarded-For": ip} if ip else None)
+    return st, b, cookie_de(sc), sc
+
+
+# ---------- admin: login simple con correo y contraseña ----------
+st, b, ADM, sc = entrar(ADMIN_EMAIL, ADMIN_PASSWORD)
+paso("El admin entra solo con correo y contraseña", st == 200 and ADM and b["user"]["role"] == "admin", f"{st} {b}")
 paso("Cookie de sesión con HttpOnly, SameSite y Secure (REG-HAL-41)",
      all(a in sc for a in ("HttpOnly", "SameSite=Lax", "Secure")), sc)
+for ruta in ("/api/auth/totp/setup", "/api/auth/totp/verify", "/api/auth/totp/enable"):
+    paso(f"Ya no existe {ruta} (sin 2FA, REG-HAL-56)", llamar("POST", ruta, {"tmp": "x"})[0] == 404)
 
-# ---------- 2FA de un solo uso (REG-HAL-32) ----------
-_, c, _ = llamar("POST", "/api/auth/login", {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
-cod = totp(ADM_SEC, +1)
-st1, _, _ = llamar("POST", "/api/auth/totp/verify", {"tmp": c["tmp"], "code": cod})
-_, c2, _ = llamar("POST", "/api/auth/login", {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
-st2, b2, _ = llamar("POST", "/api/auth/totp/verify", {"tmp": c2["tmp"], "code": cod})
-paso("Código 2FA aceptado la primera vez", st1 == 200, st1)
-paso("El mismo código 2FA se rechaza la segunda vez", st2 == 401, f"{st2} {b2}")
-st3, _, _ = llamar("POST", "/api/auth/totp/verify", {"tmp": c2["tmp"], "code": totp(ADM_SEC, 0)})
-paso("Un código anterior al último usado también se rechaza", st3 == 401, st3)
-
-# ---------- registro ----------
+# ---------- registro con confirmación de correo (REG-HAL-57) ----------
 suf = secrets.token_hex(3)
 EMAIL = f"Nueva.{suf}@Ejemplo.com"
 CLAVE = "clave-" + secrets.token_hex(4)
@@ -94,30 +91,51 @@ for nombre, cuerpo, esperado in [
 ]:
     st, b, _ = llamar("POST", "/api/auth/register", cuerpo)
     paso(nombre + f" → {esperado}", st == esperado, f"{st} {b}")
+desde = tam_log()
 st, b, _ = llamar("POST", "/api/auth/register", {"email": EMAIL, "password": CLAVE, "name": "Nueva"})
 paso("Registro válido → 202", st == 202, f"{st} {b}")
+TOKEN1 = ultimo_enlace("verify", desde)
+paso("El registro manda el enlace para confirmar el correo", bool(TOKEN1))
 st2, b2, _ = llamar("POST", "/api/auth/register", {"email": EMAIL.lower(), "password": "otra-clave-123"})
 paso("Registro repetido responde igual (no revela cuentas)", st2 == 202 and b2 == b, f"{st2} {b2}")
-st, b, _ = llamar("POST", "/api/auth/login", {"email": EMAIL, "password": CLAVE})
-paso("Cuenta pendiente no puede entrar (403 con aviso)", st == 403 and "pendiente" in json.dumps(b, ensure_ascii=False), f"{st} {b}")
+
+desde = tam_log()
+st, b, ck, _ = entrar(EMAIL, CLAVE)
+paso("Sin confirmar el correo no entra (403 y avisa)", st == 403 and b.get("needs") == "verify" and not ck, f"{st} {b}")
+TOKEN2 = ultimo_enlace("verify", desde)
+paso("Al intentar entrar sin confirmar, se reenvía el enlace", bool(TOKEN2) and TOKEN2 != TOKEN1)
+st, b, _, _ = entrar(EMAIL, "clave-equivocada")
+paso("Sin confirmar y con clave errónea no revela el estado (401)", st == 401, f"{st} {b}")
 
 _, usuarios, _ = llamar("GET", "/api/admin/users", cookie=ADM)
 nueva = [u for u in usuarios if u["email"] == EMAIL.lower()]
-paso("El admin ve una sola cuenta nueva, pendiente y employee",
-     len(nueva) == 1 and nueva[0]["pending"] and not nueva[0]["active"] and nueva[0]["role"] == "employee", nueva)
-st, _, _ = llamar("PUT", f"/api/admin/users/{nueva[0]['id']}", {"active": True}, cookie=ADM)
-paso("El admin aprueba la cuenta", st == 200, st)
-EMP, EMP_SEC, _, _ = entrar_nuevo(EMAIL.upper(), CLAVE)
-paso("La cuenta aprobada entra (correo sin distinguir mayúsculas)", bool(EMP))
-paso("El registro repetido no cambió la contraseña",
-     llamar("POST", "/api/auth/login", {"email": EMAIL, "password": "otra-clave-123"})[0] == 401)
+paso("El admin ve una sola cuenta nueva, activa, employee y sin confirmar",
+     len(nueva) == 1 and nueva[0]["active"] and not nueva[0]["email_verified"] and nueva[0]["role"] == "employee", nueva)
+
+paso("Token inventado → 400", llamar("POST", "/api/auth/verify", {"token": "a" * 64})[0] == 400)
+paso("Token con formato inválido → 400", llamar("POST", "/api/auth/verify", {"token": "x"})[0] == 400)
+st, b, _ = llamar("POST", "/api/auth/verify", {"token": TOKEN1})
+paso("El enlace confirma el correo → 200", st == 200, f"{st} {b}")
+paso("El mismo enlace no sirve dos veces → 400", llamar("POST", "/api/auth/verify", {"token": TOKEN1})[0] == 400)
+st, b, EMP, _ = entrar(EMAIL.upper(), CLAVE)
+paso("Con el correo confirmado entra (sin distinguir mayúsculas)", st == 200 and EMP, f"{st} {b}")
+paso("El registro repetido no cambió la contraseña", entrar(EMAIL, "otra-clave-123")[0] == 401)
 st, me, _ = llamar("GET", "/api/auth/me", cookie=EMP)
 paso("/api/auth/me de la cuenta nueva", st == 200 and me["role"] == "employee", f"{st} {me}")
 
+# ---------- intentos fallidos por cuenta y conexión (REG-HAL-58) ----------
+ATACANTE, DUENO = "203.0.113.7", "198.51.100.20"
+for _ in range(5):
+    entrar(EMAIL, "probando-claves", ip=ATACANTE)
+st, b, _, _ = entrar(EMAIL, CLAVE, ip=ATACANTE)
+paso("Tras 5 fallos, esa conexión queda frenada aunque acierte (429)", st == 429, f"{st} {b}")
+st, b, ck, _ = entrar(EMAIL, CLAVE, ip=DUENO)
+paso("El dueño entra desde su conexión: un tercero no le bloquea la cuenta", st == 200 and ck, f"{st} {b}")
+st, b, _, _ = entrar(ADMIN_EMAIL, ADMIN_PASSWORD, ip=ATACANTE)
+paso("La conexión frenada para una cuenta puede entrar a la suya", st == 200, f"{st} {b}")
+
 # ---------- cambio de contraseña ----------
-_, c, _ = llamar("POST", "/api/auth/login", {"email": EMAIL, "password": CLAVE})
-_, _, sc = llamar("POST", "/api/auth/totp/verify", {"tmp": c["tmp"], "code": totp(EMP_SEC, +1)})
-EMP_OTRA = cookie_de(sc)  # otra sesión abierta de la misma cuenta
+_, _, EMP_OTRA, _ = entrar(EMAIL, CLAVE)  # otra sesión abierta de la misma cuenta
 NUEVA = "nueva-" + secrets.token_hex(4)
 casos = [
     ("Cambio sin sesión → 401", None, {"current_password": CLAVE, "new_password": NUEVA}, 401),
@@ -135,9 +153,24 @@ paso("Cambio de contraseña válido → 200 con cookie nueva", st == 200 and EMP
 paso("La sesión nueva sigue funcionando", llamar("GET", "/api/auth/me", cookie=EMP2)[0] == 200)
 paso("La sesión vieja de este navegador queda cerrada", llamar("GET", "/api/auth/me", cookie=EMP)[0] == 401)
 paso("La sesión en otro dispositivo queda cerrada", llamar("GET", "/api/auth/me", cookie=EMP_OTRA)[0] == 401)
-paso("Login con la contraseña vieja → 401", llamar("POST", "/api/auth/login", {"email": EMAIL, "password": CLAVE})[0] == 401)
-paso("Login con la contraseña nueva → 200", llamar("POST", "/api/auth/login", {"email": EMAIL, "password": NUEVA})[0] == 200)
+paso("Login con la contraseña vieja → 401", entrar(EMAIL, CLAVE)[0] == 401)
+paso("Login con la contraseña nueva → 200", entrar(EMAIL, NUEVA)[0] == 200)
 EMP = EMP2
+
+# ---------- recuperar la contraseña ----------
+desde = tam_log()
+st, b, _ = llamar("POST", "/api/auth/password/forgot", {"email": EMAIL})
+paso("Pedir el enlace de recuperación → 200", st == 200, f"{st} {b}")
+RT = ultimo_enlace("reset", desde)
+paso("Llega el enlace de recuperación", bool(RT))
+OTRA = "otra-" + secrets.token_hex(4)
+st, b, _ = llamar("POST", "/api/auth/password/reset", {"token": RT, "password": OTRA})
+paso("Elegir la contraseña nueva con el enlace → 200", st == 200, f"{st} {b}")
+paso("El enlace de recuperación no sirve dos veces", llamar("POST", "/api/auth/password/reset", {"token": RT, "password": OTRA + "x"})[0] == 400)
+paso("Entra con la contraseña recuperada", entrar(EMAIL, OTRA)[0] == 200)
+paso("La sesión anterior a la recuperación quedó cerrada", llamar("GET", "/api/auth/me", cookie=EMP)[0] == 401)
+_, _, EMP, _ = entrar(EMAIL, OTRA)
+NUEVA = OTRA
 
 # ---------- permisos por rol sobre el estado (REG-HAL-43) ----------
 base_estado = {"materiales": [{"id": "m1", "nombre": "Hilo"}, {"id": "m2", "nombre": "Dije"}],
