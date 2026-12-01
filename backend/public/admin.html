@@ -68,7 +68,7 @@ label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mute
     <table>
       <thead>
         <tr>
-          <th>Email</th><th>Nombre</th><th>Rol</th><th>2FA</th>
+          <th>Email</th><th>Nombre</th><th>Rol</th><th>Correo</th>
           <th>Último acceso</th><th>Acciones</th>
         </tr>
       </thead>
@@ -120,16 +120,15 @@ async function load() {
       <td>${esc(u.name) || '<span style="color:var(--muted)">—</span>'}</td>
       <td>
         <span class="badge ${u.role}">${esc(u.role)}</span>
-        ${u.active ? '' : (u.pending ? '<span class="badge off">pendiente de aprobación</span>' : '<span class="badge off">desactivado</span>')}
+        ${u.active ? '' : '<span class="badge off">desactivado</span>'}
       </td>
-      <td>${u.totp_enabled ? '✓' : '—'}</td>
+      <td>${u.email_verified ? 'confirmado' : '<span class="badge off">sin confirmar</span>'}</td>
       <td>${esc(u.last_login_at || '—')}</td>
       <td>
         <div class="btn-row">
           <button data-action="toggle" data-active="${u.active}">
-            ${u.active ? 'Desactivar' : (u.pending ? 'Aprobar' : 'Activar')}
+            ${u.active ? 'Desactivar' : 'Activar'}
           </button>
-          <button data-action="reset2fa">Reset 2FA</button>
           <button data-action="role" data-role="${u.role}">
             ${u.role === 'admin' ? '→ empleado' : '→ admin'}
           </button>
@@ -149,13 +148,6 @@ $('#users').addEventListener('click', async (e) => {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ active: btn.dataset.active !== 'true' })
-      });
-    } else if (btn.dataset.action === 'reset2fa') {
-      if (!confirm('¿Resetear 2FA? El usuario tendrá que configurarlo de nuevo.')) return;
-      await api('/api/admin/users/' + id, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ reset_2fa: true })
       });
     } else if (btn.dataset.action === 'role') {
       const newRole = btn.dataset.role === 'admin' ? 'employee' : 'admin';

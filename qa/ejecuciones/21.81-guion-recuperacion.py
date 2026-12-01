@@ -9,6 +9,8 @@ Escribe una linea por paso: ID | paso | esperado | obtenido | PASA/FALLA/DATO.
 Necesita una base recien creada y el backend con MAIL_PROVIDER=log: asi el enlace
 sale por el registro del contenedor, de donde lo lee el guion. Las claves se generan
 en cada corrida y no se guardan; el enlace no se imprime.
+El paso BE-REC-20 cambia de origen con X-Forwarded-For: el backend debe correr con TRUST_PROXY=1
+(y APP_URL, para que se arme el enlace).
 """
 import base64, hashlib, hmac, json, os, re, secrets, struct, subprocess, time
 import urllib.request, urllib.error
@@ -28,13 +30,15 @@ def paso(ident, texto, esperado, obtenido, ok):
     print(f"{ident} | {texto} | {esperado} | {obtenido} | {estado}", flush=True)
 
 
-def llamar(metodo, ruta, cuerpo=None, cookie=None, crudo=None):
+def llamar(metodo, ruta, cuerpo=None, cookie=None, crudo=None, cabeceras=None):
     datos = crudo if crudo is not None else (json.dumps(cuerpo).encode() if cuerpo is not None else None)
     pedido = urllib.request.Request(BASE + ruta, data=datos, method=metodo)
     if datos is not None:
         pedido.add_header("Content-Type", "application/json")
     if cookie:
         pedido.add_header("Cookie", "session=" + cookie)
+    for k, v in (cabeceras or {}).items():
+        pedido.add_header(k, v)
     try:
         resp = urllib.request.urlopen(pedido, timeout=30)
     except urllib.error.HTTPError as error:
@@ -70,10 +74,10 @@ def pedidos(email):
     return int(sql(f"SELECT count(*) FROM password_resets pr JOIN users u ON u.id = pr.user_id WHERE u.email = '{email}'") or 0)
 
 
-def pedir(email):
+def pedir(email, cabeceras=None):
     """Pide el enlace y devuelve (estado, cuerpo, token leido del registro o '')."""
     antes = pedidos(email)
-    est, cuerpo, _ = llamar("POST", "/api/auth/password/forgot", {"email": email})
+    est, cuerpo, _ = llamar("POST", "/api/auth/password/forgot", {"email": email}, cabeceras=cabeceras)
     time.sleep(1.5)  # el aviso sale en segundo plano
     if pedidos(email) == antes:
         return est, cuerpo, ""
@@ -169,9 +173,10 @@ paso("BE-REC-18", "Un enlace nuevo anula el anterior sin usar", "400 con el enla
 est, cuerpo, T4 = pedir(ADMIN_EMAIL)
 paso("BE-REC-19", "Cuarto pedido de la misma cuenta en una hora", "200 con el mensaje general y sin enlace nuevo (maximo 3 por hora)",
      f"{est} pedidos={pedidos(ADMIN_EMAIL)} enlace_nuevo={bool(T4)}", est == 200 and pedidos(ADMIN_EMAIL) == 3 and not T4)
-paso("BE-REC-20", "Quien conoce el correo de una cuenta agota sus tres pedidos de la hora", "la cuenta sigue pudiendo pedir su enlace",
-     f"pedidos sin sesion desde cualquier origen; al cuarto la cuenta no recibe enlace (enlace_nuevo={bool(T4)})", "DATO")
-est, _, _ = cambiar(T3, NUEVA)
+est, cuerpo, T5 = pedir(ADMIN_EMAIL, {"X-Forwarded-For": "198.51.100.7"})
+paso("BE-REC-20", "Tras agotar los tres pedidos desde una conexion, la cuenta pide su enlace desde otra conexion (REG-HAL-47)", "200 y enlace nuevo (el tope por conexion es 3 y por cuenta 10)",
+     f"{est} enlace_nuevo={bool(T5)} pedidos={pedidos(ADMIN_EMAIL)}", est == 200 and len(T5) == 64)
+est, _, _ = cambiar(T5, NUEVA)
 paso("BE-REC-21", "El ultimo enlace vigente sigue sirviendo", "200", est, est == 200)
 
 # ---------- Vencimiento, cuenta inactiva y cuenta bloqueada ----------

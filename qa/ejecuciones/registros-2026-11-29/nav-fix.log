@@ -1,0 +1,15 @@
+BE-CTN-01 | La pantalla de ingreso enlaza al registro | 1 enlace "Crear cuenta" | 1 | PASA
+BE-CTN-02 | Registro con las dos contraseñas distintas | aviso de que no coinciden | Las contraseñas no coinciden. | PASA
+BE-CTN-03 | Registro válido | aviso general: queda pendiente de aprobación | Si el correo no estaba registrado, tu cuenta quedó creada. Un administrador tiene que aprobarla antes de que puedas entrar. | PASA
+BE-CTN-04 | Registrar de nuevo el mismo correo | el mismo aviso (no revela que existe) | igual | PASA
+BE-CTN-05 | Ingresar con la cuenta pendiente y su clave | aviso de aprobación pendiente | tu cuenta está pendiente de aprobación de un administrador | PASA
+BE-CTN-06 | La aplicación enlaza a "Contraseña" | 1 enlace | 1 | PASA
+BE-CTN-07 | Cambiar con la contraseña actual equivocada | mensaje claro y la sesión sigue abierta | la contraseña actual no es correcta | /account | PASA
+BE-CTN-08 | Cambiar con las dos nuevas distintas | aviso de que no coinciden | Las contraseñas nuevas no coinciden. | PASA
+BE-CTN-09 | Cambiar la contraseña | aviso "Listo" y la sesión de este navegador sigue válida | Listo, tu contraseña cambió. | PASA
+BE-CTN-10 | La sesión de este navegador después del cambio | 200 | 200 | PASA
+BE-CTN-11 | La cookie anterior después del cambio | 401 | 401 | PASA
+BE-CTN-12 | Falla la red al guardar | el estado avisa que reintenta (no descarta el cambio) | No se pudo guardar. Reintentando en 2 s… | PASA
+BE-CTN-13 | Vuelve la red | el cambio se guarda solo en el servidor | estado=Guardado servidor=true rechazos=2 | PASA
+BE-CTN-14 | La empleada borra un material desde la pantalla | el servidor lo rechaza, la pantalla avisa y vuelve a los datos guardados | botón=1 antes=2 despues=2 servidor=2 aviso=No se guardó: solo un administrador puede borrar materiales o productos. Se recargan los datos guardados. | PASA
+TOTAL | PASA 14 | FALLA 0 | DATO 0

@@ -1,10 +1,12 @@
-// Prueba en el navegador: registro, aprobación, login con 2FA, guardado con
-// reintento ante una caída de red (REG-HAL-09), rechazo por permisos y cambio de contraseña.
-// Uso (backend sobre una base vacía, admin sin 2FA configurado todavía):
-//   PLAYWRIGHT=/ruta/node_modules/playwright BASE=http://127.0.0.1:8080 \
+// Prueba en el navegador: registro con confirmación de correo, login simple, guardado con
+// reintento ante una caída de red (REG-HAL-09), rechazo por permisos, cambio y recuperación
+// de contraseña.
+// Uso (backend sobre una base vacía con MAIL_PROVIDER=log y su salida en SERVER_LOG):
+//   PLAYWRIGHT=/ruta/node_modules/playwright BASE=http://127.0.0.1:8080 SERVER_LOG=/ruta/salida.log \
 //   ADMIN_EMAIL=... ADMIN_PASSWORD=... node tests/e2e_navegador.cjs
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const crypto = require('crypto');
+const fs = require('fs');
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8080';
 const fallas = [];
@@ -13,16 +15,15 @@ const paso = (nombre, ok, det = '') => {
   if (!ok) fallas.push(nombre);
 };
 
-function totp(secret, offset = 0) {
-  const alf = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const c of secret.replace(/=+$/, '')) bits += alf.indexOf(c).toString(2).padStart(5, '0');
-  const key = Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)));
-  const buf = Buffer.alloc(8);
-  buf.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + offset));
-  const h = crypto.createHmac('sha1', key).update(buf).digest();
-  const o = h[h.length - 1] & 15;
-  return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0');
+const tamLog = () => fs.statSync(process.env.SERVER_LOG).size;
+async function enlace(ruta, desde) {
+  for (let i = 0; i < 30; i++) {
+    const texto = fs.readFileSync(process.env.SERVER_LOG, 'utf8').slice(desde);
+    const m = [...texto.matchAll(new RegExp('(/' + ruta + '\\?token=[0-9a-f]{64})', 'g'))];
+    if (m.length) return m[m.length - 1][1];
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return null;
 }
 
 async function api(method, path, body, cookie) {
@@ -35,11 +36,8 @@ async function api(method, path, body, cookie) {
 }
 
 (async () => {
-  // Admin por API: configura su 2FA y obtiene sesión.
+  // Admin por API: entra solo con correo y contraseña.
   let r = await api('POST', '/api/auth/login', { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD });
-  const tmp = r.json.tmp;
-  r = await api('POST', '/api/auth/totp/setup', { tmp });
-  r = await api('POST', '/api/auth/totp/enable', { tmp, code: totp(r.json.secret) });
   const ADM = r.cookie;
   paso('Admin entra por API', r.status === 200 && !!ADM, r.status);
   await api('PUT', '/api/state', { materiales: [{ id: 'base1', nombre: 'Hilo base', unidad: 'm' }], productos: [], config: {} }, ADM);
@@ -51,6 +49,7 @@ async function api(method, path, body, cookie) {
 
   // 1) Registro por la pantalla
   await page.goto(BASE + '/login');
+  paso('La pantalla de ingreso no pide código 2FA', (await page.locator('#code').count()) === 0);
   await page.click('a[href="/register"]');
   await page.fill('#name', 'Prueba Navegador');
   await page.fill('#email', email);
@@ -59,42 +58,32 @@ async function api(method, path, body, cookie) {
   await page.click('#b');
   paso('Registro avisa si las contraseñas no coinciden', (await page.textContent('#err')).includes('no coinciden'));
   await page.fill('#p2', clave);
+  let desde = tamLog();
   await page.click('#b');
   await page.waitForSelector('#done:not(.hidden)');
-  paso('Registro muestra cuenta pendiente de aprobación', (await page.textContent('#done')).includes('administrador'));
+  paso('Registro pide confirmar el correo', (await page.textContent('#done')).includes('confirmar'));
+  const verificar = await enlace('verify', desde);
+  paso('Llega el enlace de confirmación', !!verificar);
 
-  // 2) Pendiente: el login avisa
+  // 2) Sin confirmar: el login avisa
   await page.goto(BASE + '/login');
   await page.fill('#email', email);
   await page.fill('#password', clave);
   await page.click('#b1');
   await page.waitForFunction(() => document.getElementById('err').textContent.length > 0);
-  paso('Login de cuenta pendiente muestra el aviso', (await page.textContent('#err')).includes('pendiente'));
+  paso('Login sin confirmar el correo muestra el aviso', (await page.textContent('#err')).includes('confirmaste'));
 
-  // 3) El admin aprueba en /admin
-  await page.context().addCookies([{ name: 'session', value: ADM, url: BASE }]);
-  await page.goto(BASE + '/admin');
-  const fila = page.locator('tr', { hasText: email });
-  await fila.waitFor();
-  paso('El panel muestra la cuenta como pendiente', (await fila.textContent()).includes('pendiente'));
-  page.once('dialog', d => d.accept());
-  await fila.locator('button[data-action="toggle"]').click();
-  await page.waitForFunction(e => [...document.querySelectorAll('tr')].some(t => t.textContent.includes(e) && t.textContent.includes('Desactivar')), email);
-  paso('El admin aprueba la cuenta desde el panel', true);
-  await page.waitForSelector('#history tr');
-  paso('El panel muestra el historial de datos', (await page.locator('#history tr').count()) >= 1);
-  await page.context().clearCookies();
+  // 3) Abrir el enlace del correo confirma y lleva a ingresar
+  await page.goto(BASE + verificar);
+  await page.waitForURL(BASE + '/login');
+  await page.waitForSelector('#verify_ok:not(.hidden)');
+  paso('El enlace confirma el correo y vuelve al ingreso con aviso', true);
 
-  // 4) Login de la cuenta aprobada con alta de 2FA
-  await page.goto(BASE + '/login');
+  // 4) Login simple: correo y contraseña, directo a la app
   await page.fill('#email', email);
   await page.fill('#password', clave);
-  const setupResp = page.waitForResponse(x => x.url().endsWith('/api/auth/totp/setup'));
-  await page.click('#b1');
-  const secret = (await (await setupResp).json()).secret;
-  await page.fill('#code', totp(secret));
-  await Promise.all([page.waitForURL(BASE + '/'), page.click('#b2')]);
-  paso('La cuenta aprobada entra con 2FA', true);
+  await Promise.all([page.waitForURL(BASE + '/'), page.click('#b1')]);
+  paso('Con el correo confirmado entra directo a la app', true);
 
   // 5) Guardado con caída de red: se reintenta y no se pierde el cambio (REG-HAL-09)
   await page.goto(BASE + '/#materia-prima');
@@ -139,6 +128,25 @@ async function api(method, path, body, cookie) {
   paso('Sigue con sesión después del cambio', page.url() === BASE + '/');
   r = await api('POST', '/api/auth/login', { email, password: 'nueva-clave-123' });
   paso('La contraseña nueva sirve para entrar', r.status === 200, r.status);
+
+  // 8) Recuperar la contraseña desde la pantalla
+  await page.context().clearCookies();
+  await page.goto(BASE + '/login');
+  await page.click('a[href="/forgot"]');
+  await page.fill('#email', email);
+  desde = tamLog();
+  await page.click('#b');
+  await page.waitForSelector('#done:not(.hidden)');
+  const reset = await enlace('reset', desde);
+  paso('Llega el enlace de recuperación', !!reset);
+  await page.goto(BASE + reset);
+  await page.fill('#p1', 'recuperada-123');
+  await page.fill('#p2', 'recuperada-123');
+  await Promise.all([page.waitForURL(/\/login/), page.click('#b')]);
+  await page.fill('#email', email);
+  await page.fill('#password', 'recuperada-123');
+  await Promise.all([page.waitForURL(BASE + '/'), page.click('#b1')]);
+  paso('Entra con la contraseña recuperada', true);
 
   await browser.close();
   console.log(fallas.length ? 'FALLAS: ' + fallas.length : '\nOK');

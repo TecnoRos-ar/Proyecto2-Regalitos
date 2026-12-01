@@ -9,7 +9,9 @@
 #include "db/pool.hpp"
 #include "auth/crypto.hpp"
 #include "auth/user_repo.hpp"
+#include "auth/middleware.hpp"
 #include "mail/mailer.hpp"
+#include "auth/email_links.hpp"
 #include "config.hpp"
 
 using njson = nlohmann::json;
@@ -21,43 +23,10 @@ static const int MAX_PER_HOUR_IP    = 3;   // pedidos por cuenta y por IP por ho
 static const int MAX_PER_HOUR       = 10;  // pedidos por cuenta por hora (todas las IP)
 static const size_t MIN_PASSWORD_LEN = 8;  // igual que el alta de usuarios
 
-static std::string random_token() {
-    unsigned char buf[32];
-    randombytes_buf(buf, sizeof buf);
-    char hex[sizeof buf * 2 + 1];
-    sodium_bin2hex(hex, sizeof hex, buf, sizeof buf);
-    return hex;
-}
-
-static std::string sha256_hex(const std::string& s) {
-    unsigned char out[crypto_hash_sha256_BYTES];
-    crypto_hash_sha256(out, reinterpret_cast<const unsigned char*>(s.data()), s.size());
-    char hex[sizeof out * 2 + 1];
-    sodium_bin2hex(hex, sizeof hex, out, sizeof out);
-    return hex;
-}
-
-static bool is_hex64(const std::string& s) {
-    if (s.size() != 64) return false;
-    for (char c : s)
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-    return true;
-}
-
-// URL pública de la app. No se usa el header Host: se podría falsificar
-// para mandar el enlace a otro dominio.
-static std::string base_url() {
-    auto u = env("APP_URL", "");
-    if (u.empty()) u = env("RENDER_EXTERNAL_URL", "");
-    while (!u.empty() && u.back() == '/') u.pop_back();
-    return u;
-}
-
-static std::string client_ip(const crow::request& req) {
-    auto xff = req.get_header_value("X-Forwarded-For");
-    if (!xff.empty()) return xff.substr(0, xff.find(','));
-    return req.remote_ip_address;
-}
+using auth::links::base_url;
+using auth::links::is_hex64;
+using auth::links::random_token;
+using auth::links::sha256_hex;
 
 static mail::Message reset_email(const std::string& to, const std::string& link) {
     mail::Message m;
@@ -111,7 +80,7 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
                 "SELECT count(*), count(*) FILTER (WHERE requested_ip = $2) "
                 "FROM password_resets "
                 "WHERE user_id = $1 AND created_at > now() - interval '1 hour'",
-                u->id, client_ip(req));
+                u->id, auth::client_ip(req));
             if (rc[0][0].as<int>() >= MAX_PER_HOUR || rc[0][1].as<int>() >= MAX_PER_HOUR_IP) {
                 tx.commit(); return generic();
             }
@@ -125,9 +94,9 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             db::exec(tx,
                 "INSERT INTO password_resets (user_id, token_hash, expires_at, requested_ip) "
                 "VALUES ($1, $2, now() + make_interval(mins => $3), $4)",
-                u->id, sha256_hex(token), RESET_TTL_MIN, client_ip(req));
+                u->id, sha256_hex(token), RESET_TTL_MIN, auth::client_ip(req));
             auth::log_audit(tx, u->id, "password_reset_requested",
-                            {{"ip", client_ip(req)}});
+                            {{"ip", auth::client_ip(req)}});
             tx.commit();
         }
 
@@ -139,24 +108,7 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         auto link = base + "/reset?token=" + token;
         auto msg  = reset_email(to_email, link);
 
-        // El envío va en segundo plano: así la respuesta tarda lo mismo
-        // exista o no la cuenta.
-        std::thread([msg, link] {
-            if (!mail::configured()) {
-                // REG-HAL-48: el enlace solo se escribe en la salida con
-                // MAIL_PROVIDER=log (pruebas locales). Si no, no se filtra el token.
-                if (env("MAIL_PROVIDER", "") == "log")
-                    std::cout << "[password-reset] MAIL_PROVIDER=log. "
-                                 "Enlace (solo para pruebas): " << link << std::endl;
-                else
-                    std::cerr << "[password-reset] Correo sin configurar: el enlace "
-                                 "no se envió. Configurá MAIL_PROVIDER, MAIL_API_KEY y MAIL_FROM.\n";
-                return;
-            }
-            std::string err;
-            if (!mail::send(msg, err))
-                std::cerr << "[password-reset] No se pudo enviar el mail: " << err << "\n";
-        }).detach();
+        auth::links::send_in_background(msg, link, "password-reset");
 
         return generic();
     });
@@ -195,15 +147,41 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         // password_changed_at = now() cierra las sesiones abiertas antes del cambio.
         db::exec(tx,
             "UPDATE users SET password_hash = $1, password_changed_at = now(), "
-            "failed_attempts = 0, locked_until = NULL WHERE id = $2",
+            "email_verified = true, session_version = session_version + 1 WHERE id = $2",
             new_hash, user_id);
+        db::exec(tx, "DELETE FROM login_failures WHERE user_id = $1", user_id);
         db::exec(tx,
             "UPDATE password_resets SET used_at = now() "
             "WHERE user_id = $1 AND used_at IS NULL", user_id);
         auth::log_audit(tx, user_id, "password_reset_completed",
-                        {{"ip", client_ip(req)}});
+                        {{"ip", auth::client_ip(req)}});
         tx.commit();
 
+        return crow::response{200, R"({"ok":true})"};
+    });
+
+    // REG-HAL-57: confirmar el correo con el enlace que llegó al registrarse.
+    CROW_ROUTE(app, "/api/auth/verify").methods("POST"_method)
+    ([&pool](const crow::request& req) {
+        auto body = njson::parse(req.body, nullptr, false);
+        if (body.is_discarded() || !body.is_object()) return crow::response{400};
+        auto token = body.value("token", "");
+        auto invalid = [] {
+            return crow::response{400,
+                R"({"error":"El enlace no es válido o ya venció. Intentá entrar y te mandamos uno nuevo."})"};
+        };
+        if (!is_hex64(token)) return invalid();
+        auto conn = pool.acquire();
+        pqxx::work tx{*conn};
+        auto r = db::exec(tx,
+            "UPDATE email_verifications SET used_at = now() "
+            "WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id",
+            sha256_hex(token));
+        if (r.empty()) return invalid();
+        auto user_id = r[0][0].as<std::string>();
+        db::exec(tx, "UPDATE users SET email_verified = true WHERE id = $1", user_id);
+        auth::log_audit(tx, user_id, "email.verified", {{"ip", auth::client_ip(req)}});
+        tx.commit();
         return crow::response{200, R"({"ok":true})"};
     });
 }

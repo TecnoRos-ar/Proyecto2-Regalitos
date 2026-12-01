@@ -63,14 +63,6 @@ static std::string b64dec(const std::string& in) {
 }
 
 // ---------- HMAC ----------
-static std::string hmac_sha1(const std::string& key, const std::string& data) {
-    unsigned char out[EVP_MAX_MD_SIZE];
-    unsigned int len = 0;
-    HMAC(EVP_sha1(), key.data(), (int)key.size(),
-         reinterpret_cast<const unsigned char*>(data.data()),
-         data.size(), out, &len);
-    return std::string(reinterpret_cast<char*>(out), len);
-}
 static std::string hmac_sha256(const std::string& key, const std::string& data) {
     unsigned char out[EVP_MAX_MD_SIZE];
     unsigned int len = 0;
@@ -78,87 +70,6 @@ static std::string hmac_sha256(const std::string& key, const std::string& data) 
          reinterpret_cast<const unsigned char*>(data.data()),
          data.size(), out, &len);
     return std::string(reinterpret_cast<char*>(out), len);
-}
-
-// ---------- TOTP ----------
-static int b32val(char c) {
-    if (c >= 'A' && c <= 'Z') return c - 'A';
-    if (c >= 'a' && c <= 'z') return c - 'a';
-    if (c >= '2' && c <= '7') return c - '2' + 26;
-    return -1;
-}
-static std::string b32dec(const std::string& in) {
-    std::string out;
-    int buf = 0, bits = 0;
-    for (char c : in) {
-        if (c == '=' || c == ' ') continue;
-        int v = b32val(c);
-        if (v < 0) return {};
-        buf = (buf << 5) | v;
-        bits += 5;
-        if (bits >= 8) { bits -= 8; out.push_back((char)((buf >> bits) & 0xff)); }
-    }
-    return out;
-}
-static const char* B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-std::string base32_random_secret(size_t bytes) {
-    std::vector<unsigned char> rnd(bytes);
-    RAND_bytes(rnd.data(), (int)bytes);
-    std::string out;
-    int buf = 0, bits = 0;
-    for (auto b : rnd) {
-        buf = (buf << 8) | b;
-        bits += 8;
-        while (bits >= 5) {
-            bits -= 5;
-            out.push_back(B32[(buf >> bits) & 0x1f]);
-        }
-    }
-    if (bits > 0) out.push_back(B32[(buf << (5 - bits)) & 0x1f]);
-    return out;
-}
-static std::string totp_at(const std::string& secret_b32, time_t t) {
-    auto key = b32dec(secret_b32);
-    if (key.empty()) return {};
-    uint64_t counter = (uint64_t)t / 30;
-    std::string msg(8, 0);
-    for (int i = 7; i >= 0; --i) { msg[i] = counter & 0xff; counter >>= 8; }
-    auto mac = hmac_sha1(key, msg);
-    int off = mac[mac.size() - 1] & 0x0f;
-    uint32_t code =
-        (((uint8_t)mac[off]     & 0x7f) << 24) |
-        (((uint8_t)mac[off + 1] & 0xff) << 16) |
-        (((uint8_t)mac[off + 2] & 0xff) << 8)  |
-        ((uint8_t)mac[off + 3]  & 0xff);
-    code %= 1000000;
-    char buf[8];
-    std::snprintf(buf, sizeof(buf), "%06u", code);
-    return std::string(buf);
-}
-std::string totp_now(const std::string& secret_b32, time_t t) {
-    if (t == 0) t = std::time(nullptr);
-    return totp_at(secret_b32, t);
-}
-bool totp_verify(const std::string& secret_b32, const std::string& code, int window) {
-    if (code.size() != 6) return false;
-    time_t now = std::time(nullptr);
-    for (int d = -window; d <= window; ++d) {
-        if (totp_at(secret_b32, now + d * 30) == code) return true;
-    }
-    return false;
-}
-
-std::optional<int64_t> totp_match_step(const std::string& secret_b32,
-                                       const std::string& code, int window) {
-    if (code.size() != 6) return std::nullopt;
-    int64_t now_step = (int64_t)std::time(nullptr) / 30;
-    for (int d = -window; d <= window; ++d) {
-        auto expected = totp_at(secret_b32, (time_t)((now_step + d) * 30));
-        if (!expected.empty() &&
-            sodium_memcmp(expected.data(), code.data(), 6) == 0)
-            return now_step + d;
-    }
-    return std::nullopt;
 }
 
 // ---------- JWT HS256 ----------

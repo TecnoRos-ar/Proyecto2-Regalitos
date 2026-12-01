@@ -1,0 +1,17 @@
+== migrate segunda vez
+Aplicando migración *.sql
+psql: error: /migrations/*.sql: No such file or directory
+== migraciones registradas
+001_init.sql 002_auth.sql 003_session_version.sql 004_password_reset.sql 005_seguridad_y_respaldo.sql 
+== backup
+Respaldo OK: ./backups/regalitos-20261129-1522.dump (24K)
+== restaurar en base nueva
+1
+== sin DATABASE_URL
+/app/backup.sh: 8: DATABASE_URL: falta DATABASE_URL
+== produccion con valores de ejemplo
+CONFIG: JWT_SECRET ausente, corto (<32) o de ejemplo. Generalo con: openssl rand -hex 32
+CONFIG: DATABASE_URL usa la clave de ejemplo de la base
+CONFIG: APP_URL no es https:// (la cookie de sesión viajaría por HTTP)
+FATAL: configuración insegura para producción
+Migraciones al día.

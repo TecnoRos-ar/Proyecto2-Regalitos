@@ -4,6 +4,9 @@
 set -e
 : "${DATABASE_URL:?falta DATABASE_URL}"
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-$(dirname "$0")/../migrations}"
+# En la imagen el script está junto a la carpeta migrations/, no un nivel arriba.
+[ -d "$MIGRATIONS_DIR" ] || MIGRATIONS_DIR="$(dirname "$0")/migrations"
+[ -d "$MIGRATIONS_DIR" ] || { echo "FATAL: no se encuentra la carpeta de migraciones" >&2; exit 1; }
 export PGOPTIONS="--client-min-messages=warning"
 
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c \
