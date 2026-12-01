@@ -59,11 +59,6 @@ static void set_cookie(crow::response& res, const std::string& token, int ttl) {
 static void clear_cookie(crow::response& res) {
     res.set_header("Set-Cookie", "session=" + cookie_attrs() + "; Max-Age=0");
 }
-static std::string client_ip(const crow::request& req) {
-    auto xff = req.get_header_value("X-Forwarded-For");
-    if (!xff.empty()) return xff.substr(0, xff.find(','));
-    return req.remote_ip_address;
-}
 static std::string str_field(const njson& b, const char* k) {
     if (!b.contains(k) || !b[k].is_string()) return {};
     return b[k].get<std::string>();
@@ -140,11 +135,20 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         auto conn = pool.acquire();
         pqxx::work tx{*conn};
         auto u = auth::find_by_email(tx, email);
-        if (!u) return crow::response{401, R"({"error":"credenciales inválidas"})"};
-        if (!u->active)
+        // REG-HAL-51 y 52: sin cuenta, o con cuenta inactiva y clave equivocada, la respuesta y el
+        // tiempo son los mismos; el estado de la cuenta solo se informa a quien tiene la clave.
+        static const std::string dummy_hash = auth::crypto::hash_password("regalitos-sin-cuenta");
+        if (!u) {
+            auth::crypto::verify_password(pass, dummy_hash);
+            return crow::response{401, R"({"error":"credenciales inválidas"})"};
+        }
+        if (!u->active) {
+            if (!auth::crypto::verify_password(pass, u->password_hash))
+                return crow::response{401, R"({"error":"credenciales inválidas"})"};
             return crow::response{403, u->pending
                 ? R"({"error":"tu cuenta está pendiente de aprobación de un administrador"})"
                 : R"({"error":"usuario deshabilitado"})"};
+        }
         if (is_locked(tx, u->id)) return locked_resp();
 
         if (!auth::crypto::verify_password(pass, u->password_hash)) {
@@ -290,7 +294,7 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         if (name.size() > 120)
             return crow::response{400, R"({"error":"nombre demasiado largo"})"};
 
-        auto ip   = client_ip(req);
+        auto ip   = auth::client_ip(req);
         auto hash = auth::crypto::hash_password(pass);
         auto conn = pool.acquire();
         pqxx::work tx{*conn};
@@ -374,7 +378,10 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             "session_version = session_version + 1, failed_attempts = 0, locked_until = NULL "
             "WHERE id = $2 RETURNING session_version",
             new_hash, u->id)[0][0].as<int>();
-        auth::log_audit(tx, u->id, "password.change", {{"ip", client_ip(req)}});
+        // REG-HAL-53: los enlaces de recuperación pedidos antes del cambio dejan de servir.
+        db::exec(tx, "UPDATE password_resets SET used_at = now() "
+                     "WHERE user_id = $1 AND used_at IS NULL", u->id);
+        auth::log_audit(tx, u->id, "password.change", {{"ip", auth::client_ip(req)}});
         tx.commit();
 
         crow::response res{200, R"({"ok":true})"};

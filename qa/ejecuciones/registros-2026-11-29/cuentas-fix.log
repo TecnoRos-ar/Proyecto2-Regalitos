@@ -1,0 +1,58 @@
+BE-CTA-00 | Preparacion: administrador con segundo factor | 200 | 200 | PASA
+BE-CTA-01 | Registrarse enviando role=admin, active=true, pending=false | 202 y la cuenta queda employee, inactiva y pendiente | 202 fila=employee|false|true|false | PASA
+BE-CTA-02 | Registrar otra vez el mismo correo (con mayusculas) | misma respuesta, una sola cuenta, la clave no cambia | 202 igual=True cuentas=1 | PASA
+BE-CTA-03 | Ingresar con la clave del segundo registro | 401 o 403 (la cuenta sigue pendiente) | 401 | PASA
+BE-CTA-04 | Registrar el correo de la cuenta del administrador | misma respuesta y la clave del administrador no cambia | 202 igual=True ingreso_con_la_clave_del_registro=401 | PASA
+BE-CTA-05 | Registro con datos invalidos (correo sin arroba, clave de 7 caracteres, clave de 8 espacios, correo numerico, cuerpo que es una lista, clave de 257 caracteres, nombre de 121 caracteres, correo con dos arrobas) | 400 en todos | [400, 400, 400, 400, 400, 400, 400, 400] | PASA
+BE-CTA-06 | Registro con cuerpo mal formado y con cuerpo vacio | 400 y 400 | 400 400 | PASA
+BE-CTA-07 | La cuenta pendiente ingresa con su clave correcta | 403 con aviso de aprobacion pendiente | 403 {'error': 'tu cuenta está pendiente de aprobación de un administrador'} | PASA
+BE-CTA-08 | Ingresar con clave equivocada a una cuenta pendiente y a un correo sin cuenta | la misma respuesta (no revela que la cuenta existe) | pendiente=401 {'error': 'credenciales inválidas'}; sin cuenta=401 {'error': 'credenciales inválidas'} | PASA
+BE-CTA-09 | Ingresar con clave equivocada a una cuenta desactivada | la misma respuesta que un correo sin cuenta | desactivada=401 {'error': 'credenciales inválidas'} | PASA
+BE-CTA-10 | El administrador aprueba la cuenta y la persona ingresa | 200; rol employee | 200 /me=200 {'email': 'registro.6d6bfe@regalitos.local', 'id': 'ca1c296a-1b0e-4888-8c88-7bbcf4489c97', 'role': 'employee'} | PASA
+BE-CTA-11 | La cuenta employee intenta darse el rol admin y listar usuarios | 403 y 403 | 403 403 | PASA
+BE-CTA-12 | Registro con ALLOW_REGISTRATION por defecto: cualquiera puede registrarse sin sesion ni invitacion | dato: decide el equipo | 202 sin sesion | DATO
+BE-CTA-13 | Ocho registros seguidos desde la misma conexion | 202 hasta llegar a cinco registros por hora desde la conexion y despues 429 | [202, 429, 429, 429, 429, 429, 429, 429] | PASA
+BE-CTA-14 | Registros con una cabecera X-Forwarded-For distinta cada vez, con el tope ya agotado | 429: el origen se toma de la conexion, no de una cabecera que envia el cliente | [429, 429, 429, 429, 429, 429] | PASA
+BE-CTA-15 | Alta del segundo factor repetida antes de confirmar, solo con la clave | dato: ¿se reutiliza el secreto o se genera otro? | 200 200 mismo_secreto=True | DATO
+BE-CTA-16 | El alta devuelve el secreto, la direccion otpauth y el QR | los tres | True | PASA
+BE-CTA-17 | Quien solo tiene la clave lee el secreto del alta y la confirma | dato: el segundo factor no protege hasta que la persona lo confirma | 200 sesion=True | DATO
+BE-CTA-18 | El secreto sin confirmar queda guardado en la base | dato | guardado=True | DATO
+BE-CTA-19 | Con el segundo factor ya activo, la clave sola no entrega el alta | el ingreso pide el codigo (needs=totp) | needs=totp setup_con_tmp_de_login=401 | PASA
+BE-CTA-20 | Un token de alta emitido antes de activar el segundo factor, usado despues | 409 sin entregar el secreto | 409 contiene_secreto=False | PASA
+BE-CTA-21 | El administrador reinicia el segundo factor | el secreto anterior se borra | NULO|false | PASA
+BE-CTA-22 | El ultimo paso aceptado se guarda por cuenta | t | t | PASA
+BE-CTA-23 | Un codigo del segundo factor: primer uso, repetido, y un codigo de un paso anterior | 200, 401 y 401 | 200 401 401 | PASA
+BE-CTA-24 | Cuatro pedidos simultaneos con el mismo codigo | solo uno responde 200 | [200, 401, 401, 401] | PASA
+BE-CTA-30 | Cambiar la contrasena sin sesion | 401 | 401 | PASA
+BE-CTA-31 | Cambiar sin la contrasena actual y con la contrasena actual vacia | 400 y 400 | 400 400 | PASA
+BE-CTA-32 | Cambiar con la contrasena actual equivocada | 401 | 401 {'error': 'la contraseña actual no es correcta'} | PASA
+BE-CTA-33 | Cambiar con nueva de 7 caracteres, nueva de 8 espacios, nueva igual a la actual, nueva numerica, nueva de 257 caracteres | 400 en todos | [400, 400, 400, 400, 400] | PASA
+BE-CTA-34 | Cambiar la contrasena con la actual correcta | 200 y una cookie de sesion nueva | 200 cookie_nueva=True | PASA
+BE-CTA-35 | Despues del cambio: la sesion nueva, la que lo hizo y la abierta en otro dispositivo | 200, 401 y 401 | 200 401 401 | PASA
+BE-CTA-36 | Ingresar con la contrasena anterior y con la nueva | 401 y 200 (con segundo factor) | 401 200 needs=totp | PASA
+BE-CTA-37 | Cinco intentos con la contrasena actual equivocada en el cambio, y uno correcto | se cuentan como intentos fallidos: 429 y cuenta bloqueada | 429 bloqueada=t | PASA
+BE-CTA-39 | Un enlace de recuperacion emitido antes del cambio de contrasena, usado despues del cambio | 400: el cambio anula los enlaces pendientes | cambio=200 reset=400 | PASA
+BE-CTA-40 | /api/auth/me no entrega el hash ni el secreto del segundo factor | solo id, email y role | ['email', 'id', 'role'] | PASA
+BE-CTA-50 | El administrador guarda el estado inicial | 200 | 200 | PASA
+BE-CTA-51 | La empleada agrega un material | 200 | 200 | PASA
+BE-CTA-52 | La empleada edita el stock y el nombre de un material | 200 | 200 | PASA
+BE-CTA-53 | La empleada quita un material de la lista | 403 | 403 | PASA
+BE-CTA-54 | La empleada quita el unico producto | 403 | 403 | PASA
+BE-CTA-55 | La empleada reemplaza todo el estado por uno vacio | 403 y el estado queda igual | 403 | PASA
+BE-CTA-56 | La empleada cambia el id de un material (el anterior desaparece) | 403 | 403 | PASA
+BE-CTA-57 | La empleada quita un material que no tiene id | 403: un material sin id tambien se borra | 403 | PASA
+BE-CTA-58 | La empleada quita la configuracion (ganancia) del estado | dato: el permiso solo cubre materiales y productos | 200 config_queda=False | DATO
+BE-CTA-59 | La empleada reemplaza el id de un material por un numero | 403 (el id original desaparece) | 403 | PASA
+BE-CTA-60 | La empleada consulta el historial y restaura una version | 403 y 403 | 403 403 | PASA
+BE-CTA-61 | Historial, restauracion y guardado del estado sin sesion | 401, 401 y 401 | 401 401 401 | PASA
+BE-CTA-62 | Restaurar una version inexistente | 404 | 404 | PASA
+BE-CTA-63 | El historial muestra quien guardo y cuantos materiales y productos habia | campos id, created_at, saved_by, materiales, productos | ['created_at', 'id', 'materiales', 'productos', 'reason', 'saved_by'] | PASA
+BE-CTA-64 | El administrador restaura una version | 200 y el estado vuelve a esa version | 200 materiales=3 | PASA
+BE-CTA-65 | Subir y bajar el rol de una cuenta con la sesion abierta | el permiso sigue el rol actual: 200 como admin, 403 despues como employee | 200 403 | PASA
+BE-CTA-66 | Borrar un material por la API: la empleada y el administrador | 403 y 204 | 403 204 | PASA
+BE-CTA-67 | Atributos de la cookie de sesion con COOKIE_SECURE=1 | HttpOnly, SameSite=Lax y Secure | ['HttpOnly', 'SameSite=Lax', 'Secure'] | PASA
+BE-CTA-68a | GET /register | 200 | 200 | PASA
+BE-CTA-68b | GET /account | 200 | 200 | PASA
+BE-CTA-69 | Tiempo del ingreso con clave equivocada: correo con cuenta y correo sin cuenta | tiempos parecidos (no revela cuentas por el tiempo) | con cuenta=65 ms, sin cuenta=73 ms | PASA
+BE-CTA-70 | El servidor sigue respondiendo al final de la corrida | 200 | 200 | PASA
+TOTAL | PASA 52 | FALLA 0 | DATO 5

@@ -59,6 +59,9 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
   `ADMIN_PASSWORD` es la de ejemplo o tiene menos de 12 caracteres.
 - HTTPS: lo da la plataforma (Render) o un proxy delante (Caddy/Nginx). Con `APP_URL=https://…`
   la cookie de sesión lleva `Secure`.
+- Proxy: los topes por conexión (registro, recuperación) usan la IP de la conexión. Detrás de un
+  proxy de confianza hay que poner `TRUST_PROXY=1`: entonces se toma la última dirección de
+  `X-Forwarded-For` (la que agrega el proxy). En Render se activa solo.
 - Correo: `MAIL_PROVIDER` (resend|brevo|smtp), `MAIL_API_KEY`, `MAIL_FROM`. Con Gmail: `MAIL_PROVIDER=smtp`,
   `MAIL_FROM=Regalitos <cuenta@gmail.com>` y en `MAIL_API_KEY` la contraseña de aplicación de esa cuenta.
   `MAIL_PROVIDER=log` escribe el enlace de recuperación en la salida (solo pruebas locales).
@@ -72,6 +75,6 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
   `BASE=http://127.0.0.1:8080 ADMIN_EMAIL=… ADMIN_PASSWORD=… python3 -I tests/e2e_cuentas.py`
 
 Todas las rutas /api/* (salvo /api/auth/login, totp y password) requieren sesión.
-La recuperación de contraseña usa APP_URL y, para enviar el correo, MAIL_PROVIDER (resend, brevo o smtp para Gmail), MAIL_API_KEY y MAIL_FROM. Sin esas tres no se envía correo:
-el enlace se escribe en la salida del servidor (solo para pruebas).
+La recuperación de contraseña usa APP_URL y, para enviar el correo, MAIL_PROVIDER (resend, brevo o smtp para Gmail), MAIL_API_KEY y MAIL_FROM. Sin esas tres no se envía correo y el enlace no se escribe en ningún lado
+(solo con `MAIL_PROVIDER=log` sale por la salida del servidor, para pruebas).
 Tras 5 intentos fallidos (password o 2FA) la cuenta se bloquea 15 minutos.
