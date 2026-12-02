@@ -1,4 +1,4 @@
-// Prueba en el navegador: registro con confirmación de correo, login simple, guardado con
+// Prueba en el navegador: registro, login simple, guardado con
 // reintento ante una caída de red (REG-HAL-09), rechazo por permisos, cambio y recuperación
 // de contraseña.
 // Uso (backend sobre una base vacía con MAIL_PROVIDER=log y su salida en SERVER_LOG):
@@ -58,32 +58,15 @@ async function api(method, path, body, cookie) {
   await page.click('#b');
   paso('Registro avisa si las contraseñas no coinciden', (await page.textContent('#err')).includes('no coinciden'));
   await page.fill('#p2', clave);
-  let desde = tamLog();
   await page.click('#b');
-  await page.waitForSelector('#done:not(.hidden)');
-  paso('Registro pide confirmar el correo', (await page.textContent('#done')).includes('confirmar'));
-  const verificar = await enlace('verify', desde);
-  paso('Llega el enlace de confirmación', !!verificar);
+  await page.waitForURL(/\/login\?registered=ok/);
+  await page.waitForSelector('#registered_ok:not(.hidden)');
+  paso('Registro lleva al ingreso con el aviso y el correo cargado', (await page.inputValue('#email')) === email);
 
-  // 2) Sin confirmar: el login avisa
-  await page.goto(BASE + '/login');
-  await page.fill('#email', email);
-  await page.fill('#password', clave);
-  await page.click('#b1');
-  await page.waitForFunction(() => document.getElementById('err').textContent.length > 0);
-  paso('Login sin confirmar el correo muestra el aviso', (await page.textContent('#err')).includes('confirmaste'));
-
-  // 3) Abrir el enlace del correo confirma y lleva a ingresar
-  await page.goto(BASE + verificar);
-  await page.waitForURL(BASE + '/login');
-  await page.waitForSelector('#verify_ok:not(.hidden)');
-  paso('El enlace confirma el correo y vuelve al ingreso con aviso', true);
-
-  // 4) Login simple: correo y contraseña, directo a la app
-  await page.fill('#email', email);
+  // 2) Login simple: correo y contraseña, directo a la app (sin confirmar el correo)
   await page.fill('#password', clave);
   await Promise.all([page.waitForURL(BASE + '/'), page.click('#b1')]);
-  paso('Con el correo confirmado entra directo a la app', true);
+  paso('La cuenta nueva entra directo a la app', true);
 
   // 5) Guardado con caída de red: se reintenta y no se pierde el cambio (REG-HAL-09)
   await page.goto(BASE + '/#materia-prima');
@@ -134,7 +117,7 @@ async function api(method, path, body, cookie) {
   await page.goto(BASE + '/login');
   await page.click('a[href="/forgot"]');
   await page.fill('#email', email);
-  desde = tamLog();
+  const desde = tamLog();
   await page.click('#b');
   await page.waitForSelector('#done:not(.hidden)');
   const reset = await enlace('reset', desde);

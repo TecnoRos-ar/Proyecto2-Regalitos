@@ -5,7 +5,6 @@
 #include "auth/user_repo.hpp"
 #include "auth/middleware.hpp"
 #include "config.hpp"
-#include "auth/email_links.hpp"
 #include "mail/mailer.hpp"
 #include <algorithm>
 #include <cctype>
@@ -113,13 +112,6 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         // El estado de la cuenta solo se informa a quien tiene la contraseña.
         if (!u->active)
             return crow::response{403, R"({"error":"usuario deshabilitado"})"};
-        if (!u->email_verified) {
-            auth::links::queue_verification(tx, u->id, u->email);
-            tx.commit();
-            return crow::response{403, njson({{"error",
-                "Todavía no confirmaste tu correo. Te mandamos el enlace de nuevo: revisá tu "
-                "casilla (y spam)."}, {"needs", "verify"}}).dump()};
-        }
         db::exec(tx, "DELETE FROM login_failures WHERE user_id = $1 AND ip = $2", u->id, ip);
         db::exec(tx, "UPDATE users SET last_login_at = now() WHERE id = $1", u->id);
         tx.commit();
@@ -146,7 +138,7 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         return res;
     });
 
-    // ---- Registro: la cuenta entra después de confirmar el correo (REG-HAL-57) ----
+    // ---- Registro: la cuenta se puede usar apenas se crea ----
     CROW_ROUTE(app, "/api/auth/register").methods("POST"_method)
     ([&pool](const crow::request& req) {
         if (env("ALLOW_REGISTRATION", "true") == "false")
@@ -175,8 +167,8 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             return crow::response{429, R"({"error":"demasiados registros desde esta conexión, probá más tarde"})"};
 
         auto r = db::exec(tx,
-            "INSERT INTO users (email, password_hash, name, role, active, email_verified) "
-            "SELECT $1, $2, NULLIF($3, ''), 'employee', true, false "
+            "INSERT INTO users (email, password_hash, name, role, active) "
+            "SELECT $1, $2, NULLIF($3, ''), 'employee', true "
             "WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = $1) "
             "ON CONFLICT (email) DO NOTHING RETURNING id",
             email, hash, name);
@@ -185,12 +177,11 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             "INSERT INTO audit_log (user_id, action, metadata) "
             "VALUES (NULLIF($1, '')::uuid, 'user.register', $2::jsonb)",
             uid, njson({{"ip", ip}, {"created", !uid.empty()}}).dump());
-        if (!uid.empty()) auth::links::queue_verification(tx, uid, email);
         tx.commit();
 
         // Misma respuesta exista o no la cuenta: no revela correos registrados.
         return crow::response{202,
-            R"({"ok":true,"message":"Te mandamos un correo para confirmar tu cuenta. Abrí el enlace y después ingresá. Si ya tenías cuenta, ingresá o recuperá tu contraseña."})"};
+            R"({"ok":true,"message":"Listo: ya podés ingresar con tu correo y tu contraseña. Si ya tenías cuenta, ingresá o recuperá tu contraseña."})"};
     });
 
     // ---- Cambio de contraseña con sesión iniciada ----

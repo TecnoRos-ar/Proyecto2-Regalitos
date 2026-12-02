@@ -129,7 +129,6 @@ int main() {
         CROW_ROUTE(app, "/reset") ([] { return serve_file("reset.html", "text/html; charset=utf-8"); });
         CROW_ROUTE(app, "/register")([] { return serve_file("register.html", "text/html; charset=utf-8"); });
         CROW_ROUTE(app, "/account") ([] { return serve_file("account.html", "text/html; charset=utf-8"); });
-        CROW_ROUTE(app, "/verify")  ([] { return serve_file("verify.html", "text/html; charset=utf-8"); });
 
         // ---- APIs ----
         register_auth_routes      (app, pool);
