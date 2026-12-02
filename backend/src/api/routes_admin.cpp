@@ -19,7 +19,7 @@ void register_admin_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         auto conn = pool.acquire();
         pqxx::work tx{*conn};
         auto r = tx.exec(
-            "SELECT id, email, name, role, active, email_verified, last_login_at "
+            "SELECT id, email, name, role, active, last_login_at "
             "FROM users ORDER BY created_at");
         njson out = njson::array();
         for (const auto& row : r) {
@@ -29,7 +29,6 @@ void register_admin_routes(crow::SimpleApp& app, ConnectionPool& pool) {
                 {"name", row["name"].is_null()?"":row["name"].as<std::string>()},
                 {"role", row["role"].as<std::string>()},
                 {"active", row["active"].as<bool>()},
-                {"email_verified", row["email_verified"].as<bool>()},
                 {"last_login_at", row["last_login_at"].is_null()?"":
                                   row["last_login_at"].as<std::string>()}
             });

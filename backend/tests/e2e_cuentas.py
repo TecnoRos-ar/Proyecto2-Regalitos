@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pruebas de punta a punta: registro con confirmación de correo, login simple, bloqueo por
+"""Pruebas de punta a punta: registro, login simple, bloqueo por
 cuenta y conexión, cambio de contraseña, permisos por rol sobre /api/state, historial y cookie.
 
 Uso (backend recién levantado sobre una base vacía, con COOKIE_SECURE=1, TRUST_PROXY=1 y
@@ -51,7 +51,7 @@ def cookie_de(set_cookie):
 
 def ultimo_enlace(ruta, desde=0):
     """Último enlace /ruta?token=... que el servidor escribió (MAIL_PROVIDER=log)."""
-    for _ in range(30):
+    for _ in range(10):
         with open(SERVER_LOG, encoding="utf-8", errors="replace") as f:
             f.seek(desde)
             hallados = re.findall(r"/" + ruta + r"\?token=([0-9a-f]{64})", f.read())
@@ -79,7 +79,7 @@ paso("Cookie de sesión con HttpOnly, SameSite y Secure (REG-HAL-41)",
 for ruta in ("/api/auth/totp/setup", "/api/auth/totp/verify", "/api/auth/totp/enable"):
     paso(f"Ya no existe {ruta} (sin 2FA, REG-HAL-56)", llamar("POST", ruta, {"tmp": "x"})[0] == 404)
 
-# ---------- registro con confirmación de correo (REG-HAL-57) ----------
+# ---------- registro: la cuenta se usa apenas se crea ----------
 suf = secrets.token_hex(3)
 EMAIL = f"Nueva.{suf}@Ejemplo.com"
 CLAVE = "clave-" + secrets.token_hex(4)
@@ -94,31 +94,18 @@ for nombre, cuerpo, esperado in [
 desde = tam_log()
 st, b, _ = llamar("POST", "/api/auth/register", {"email": EMAIL, "password": CLAVE, "name": "Nueva"})
 paso("Registro válido → 202", st == 202, f"{st} {b}")
-TOKEN1 = ultimo_enlace("verify", desde)
-paso("El registro manda el enlace para confirmar el correo", bool(TOKEN1))
+time.sleep(1)
+paso("El registro no manda ningún correo de confirmación", ultimo_enlace("verify", desde) is None)
 st2, b2, _ = llamar("POST", "/api/auth/register", {"email": EMAIL.lower(), "password": "otra-clave-123"})
 paso("Registro repetido responde igual (no revela cuentas)", st2 == 202 and b2 == b, f"{st2} {b2}")
-
-desde = tam_log()
-st, b, ck, _ = entrar(EMAIL, CLAVE)
-paso("Sin confirmar el correo no entra (403 y avisa)", st == 403 and b.get("needs") == "verify" and not ck, f"{st} {b}")
-TOKEN2 = ultimo_enlace("verify", desde)
-paso("Al intentar entrar sin confirmar, se reenvía el enlace", bool(TOKEN2) and TOKEN2 != TOKEN1)
-st, b, _, _ = entrar(EMAIL, "clave-equivocada")
-paso("Sin confirmar y con clave errónea no revela el estado (401)", st == 401, f"{st} {b}")
+paso("Ya no existe /api/auth/verify", llamar("POST", "/api/auth/verify", {"token": "a" * 64})[0] == 404)
 
 _, usuarios, _ = llamar("GET", "/api/admin/users", cookie=ADM)
 nueva = [u for u in usuarios if u["email"] == EMAIL.lower()]
-paso("El admin ve una sola cuenta nueva, activa, employee y sin confirmar",
-     len(nueva) == 1 and nueva[0]["active"] and not nueva[0]["email_verified"] and nueva[0]["role"] == "employee", nueva)
-
-paso("Token inventado → 400", llamar("POST", "/api/auth/verify", {"token": "a" * 64})[0] == 400)
-paso("Token con formato inválido → 400", llamar("POST", "/api/auth/verify", {"token": "x"})[0] == 400)
-st, b, _ = llamar("POST", "/api/auth/verify", {"token": TOKEN1})
-paso("El enlace confirma el correo → 200", st == 200, f"{st} {b}")
-paso("El mismo enlace no sirve dos veces → 400", llamar("POST", "/api/auth/verify", {"token": TOKEN1})[0] == 400)
+paso("El admin ve una sola cuenta nueva, activa y employee",
+     len(nueva) == 1 and nueva[0]["active"] and nueva[0]["role"] == "employee", nueva)
 st, b, EMP, _ = entrar(EMAIL.upper(), CLAVE)
-paso("Con el correo confirmado entra (sin distinguir mayúsculas)", st == 200 and EMP, f"{st} {b}")
+paso("La cuenta nueva entra enseguida (sin confirmar el correo)", st == 200 and EMP, f"{st} {b}")
 paso("El registro repetido no cambió la contraseña", entrar(EMAIL, "otra-clave-123")[0] == 401)
 st, me, _ = llamar("GET", "/api/auth/me", cookie=EMP)
 paso("/api/auth/me de la cuenta nueva", st == 200 and me["role"] == "employee", f"{st} {me}")

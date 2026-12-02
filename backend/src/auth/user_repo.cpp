@@ -11,7 +11,6 @@ static User row_to_user(const pqxx::row_ref& r) {
     u.role                = r["role"].as<std::string>();
     u.password_hash       = r["password_hash"].as<std::string>();
     u.active              = r["active"].as<bool>();
-    u.email_verified      = r["email_verified"].as<bool>();
     u.failed_attempts     = r["failed_attempts"].as<int>();
     u.session_version     = r["session_version"].as<int>();
     u.password_changed_at = r["password_changed_at"].as<std::string>();

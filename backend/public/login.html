@@ -37,7 +37,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
 
   <div id="step1">
     <p class="ok hidden" id="reset_ok">Listo: tu contraseña se cambió. Ingresá con la nueva.</p>
-    <p class="ok hidden" id="verify_ok">Listo: tu correo quedó confirmado. Ya podés entrar.</p>
+    <p class="ok hidden" id="registered_ok">Listo: tu cuenta quedó creada. Ingresá con tu correo y tu contraseña.</p>
     <label for="email">Email</label>
     <input type="email" id="email" autocomplete="username" required>
     <label for="password">Contraseña</label>
@@ -52,8 +52,9 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <script>
 const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
-if (q.get('reset') === 'ok' || q.get('verified') === 'ok') {
-  $(q.get('reset') === 'ok' ? 'reset_ok' : 'verify_ok').classList.remove('hidden');
+if (q.get('reset') === 'ok' || q.get('registered') === 'ok') {
+  $(q.get('reset') === 'ok' ? 'reset_ok' : 'registered_ok').classList.remove('hidden');
+  if (q.get('email')) $('email').value = q.get('email');
   history.replaceState(null, '', '/login');
 }
 

@@ -9,7 +9,7 @@ namespace auth {
 
 struct User {
     std::string id, email, name, role, password_hash;
-    bool active = true, email_verified = true;
+    bool active = true;
     int failed_attempts = 0;
     int session_version = 0;
     std::optional<std::string> locked_until;

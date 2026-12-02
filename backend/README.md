@@ -40,9 +40,8 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
 - Auth (correo y contraseña): /api/auth/login, /api/auth/logout, /api/auth/me
 - Recuperación de contraseña: POST /api/auth/password/forgot { email }, POST /api/auth/password/reset { token, password }; páginas /forgot y /reset
 - Admin: /api/admin/users (GET/POST), /api/admin/users/:id (PUT/DELETE)
-- Registro: POST /api/auth/register { email, password, name? } → llega un correo con un enlace
-  (página /verify, POST /api/auth/verify { token }); hasta confirmarlo no se puede entrar, y al
-  intentarlo se reenvía el enlace. Página /register. `ALLOW_REGISTRATION=false` lo apaga.
+- Registro: POST /api/auth/register { email, password, name? } → la cuenta (employee) se puede usar
+  enseguida, sin confirmar el correo. Página /register. `ALLOW_REGISTRATION=false` lo apaga.
 - Cambio de contraseña: POST /api/auth/password/change { current_password, new_password }
   (con sesión). Cierra las demás sesiones. Página /account.
 - Historial del estado (admin): GET /api/state/history, POST /api/state/history/:id/restore
@@ -77,7 +76,7 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
   `BASE=http://127.0.0.1:8080 ADMIN_EMAIL=… ADMIN_PASSWORD=… SERVER_LOG=salida.log python3 -I tests/e2e_cuentas.py`
 - En el navegador: `PLAYWRIGHT=… SERVER_LOG=salida.log BASE=… ADMIN_EMAIL=… ADMIN_PASSWORD=… node tests/e2e_navegador.cjs`
 
-Todas las rutas /api/* (salvo login, register, verify y password) requieren sesión.
+Todas las rutas /api/* (salvo login, register y password) requieren sesión.
 La recuperación de contraseña usa APP_URL y, para enviar el correo, MAIL_PROVIDER (resend, brevo o smtp para Gmail), MAIL_API_KEY y MAIL_FROM. Sin esas tres no se envía correo y el enlace no se escribe en ningún lado
 (solo con `MAIL_PROVIDER=log` sale por la salida del servidor, para pruebas).
 Tras 5 contraseñas erróneas para una cuenta desde una misma conexión, esa conexión espera 15 minutos

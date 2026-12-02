@@ -32,7 +32,7 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <body>
 <form class="card" id="f">
   <h1>Crear cuenta</h1>
-  <p class="sub">Te mandamos un correo para confirmar la cuenta.</p>
+  <p class="sub">Creá tu cuenta y entrá con tu correo y contraseña.</p>
   <div id="ask">
     <label for="name">Nombre</label>
     <input id="name" autocomplete="name" maxlength="120">
@@ -63,9 +63,7 @@ $('f').addEventListener('submit', async (e) => {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'No pudimos crear la cuenta. Probá de nuevo.');
-    $('ask').classList.add('hidden');
-    $('done').textContent = j.message;
-    $('done').classList.remove('hidden');
+    location.href = '/login?registered=ok&email=' + encodeURIComponent($('email').value.trim());
   } catch (err) { $('err').textContent = err.message; }
   finally { $('b').disabled = false; }
 });

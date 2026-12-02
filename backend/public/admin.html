@@ -68,7 +68,7 @@ label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mute
     <table>
       <thead>
         <tr>
-          <th>Email</th><th>Nombre</th><th>Rol</th><th>Correo</th>
+          <th>Email</th><th>Nombre</th><th>Rol</th>
           <th>Último acceso</th><th>Acciones</th>
         </tr>
       </thead>
@@ -122,7 +122,6 @@ async function load() {
         <span class="badge ${u.role}">${esc(u.role)}</span>
         ${u.active ? '' : '<span class="badge off">desactivado</span>'}
       </td>
-      <td>${u.email_verified ? 'confirmado' : '<span class="badge off">sin confirmar</span>'}</td>
       <td>${esc(u.last_login_at || '—')}</td>
       <td>
         <div class="btn-row">

@@ -147,7 +147,7 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         // password_changed_at = now() cierra las sesiones abiertas antes del cambio.
         db::exec(tx,
             "UPDATE users SET password_hash = $1, password_changed_at = now(), "
-            "email_verified = true, session_version = session_version + 1 WHERE id = $2",
+            "session_version = session_version + 1 WHERE id = $2",
             new_hash, user_id);
         db::exec(tx, "DELETE FROM login_failures WHERE user_id = $1", user_id);
         db::exec(tx,
@@ -157,31 +157,6 @@ void register_password_routes(crow::SimpleApp& app, ConnectionPool& pool) {
                         {{"ip", auth::client_ip(req)}});
         tx.commit();
 
-        return crow::response{200, R"({"ok":true})"};
-    });
-
-    // REG-HAL-57: confirmar el correo con el enlace que llegó al registrarse.
-    CROW_ROUTE(app, "/api/auth/verify").methods("POST"_method)
-    ([&pool](const crow::request& req) {
-        auto body = njson::parse(req.body, nullptr, false);
-        if (body.is_discarded() || !body.is_object()) return crow::response{400};
-        auto token = body.value("token", "");
-        auto invalid = [] {
-            return crow::response{400,
-                R"({"error":"El enlace no es válido o ya venció. Intentá entrar y te mandamos uno nuevo."})"};
-        };
-        if (!is_hex64(token)) return invalid();
-        auto conn = pool.acquire();
-        pqxx::work tx{*conn};
-        auto r = db::exec(tx,
-            "UPDATE email_verifications SET used_at = now() "
-            "WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id",
-            sha256_hex(token));
-        if (r.empty()) return invalid();
-        auto user_id = r[0][0].as<std::string>();
-        db::exec(tx, "UPDATE users SET email_verified = true WHERE id = $1", user_id);
-        auth::log_audit(tx, user_id, "email.verified", {{"ip", auth::client_ip(req)}});
-        tx.commit();
         return crow::response{200, R"({"ok":true})"};
     });
 }
