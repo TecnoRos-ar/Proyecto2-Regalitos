@@ -274,6 +274,15 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
 .buy .f{flex:1; min-width:150px}
 .buy .msg{flex-basis:100%; margin:0}
 .price .raw{display:block; font-size:13px; color:var(--muted); margin-top:2px}
+
+/* Lo secundario va plegado para que cada tarjeta muestre solo lo necesario */
+details.fold > summary{cursor:pointer; font-weight:600; font-size:14px; color:var(--muted); padding:8px 0; width:fit-content}
+details.fold > summary:hover{color:var(--accent)}
+details.fold > summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:6px}
+details.fold[open] > summary{margin-bottom:10px}
+details.fold.line{border-top:1px solid var(--line); padding-top:8px; margin-top:4px}
+details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:0}
+.srow .linkbtn{flex:none}
 </style>
 
 <div class="wrap">
@@ -493,7 +502,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
 
   /* ---------- vistas ---------- */
   function unitOptions(sel){
-    return [['m','Metros (hilo, cadena)'],['un','Unidades (mostacillas, cierres)'],['g','Gramos (dijes)']].map(function(o){
+    return [['m','Hilo'],['un','Mostacilla'],['g','Dije']].map(function(o){
       return '<option value="' + o[0] + '"' + (o[0] === sel ? ' selected' : '') + '>' + o[1] + '</option>';
     }).join('');
   }
@@ -507,25 +516,25 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     var u = UN[m.unidad] || UN.un;
     return '<article class="card"><div class="mgrid">' +
       '<label class="f f-name">Nombre<span><input data-k="m" data-id="' + m.id + '" data-f="nombre" value="' + esc(m.nombre) + '" placeholder="Ej: Hilo encerado negro"></span></label>' +
-      '<label class="f">Se mide en<select data-k="m" data-id="' + m.id + '" data-f="unidad">' + unitOptions(m.unidad) + '</select></label>' +
+      '<label class="f">Tipo<select data-k="m" data-id="' + m.id + '" data-f="unidad">' + unitOptions(m.unidad) + '</select></label>' +
       '<label class="f">Stock actual (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="stock" value="' + nv(m.stock) + '\"></label>' +
       '<label class="f">Pagué ($)<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="precioCompra" value="' + nv(m.precioCompra) + '\"></label>' +
       '<label class="f">por (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="cantCompra" value="' + nv(m.cantCompra) + '\"></label>' +
       '<div class="calc"><span>Costo por ' + (m.unidad === 'm' ? 'metro' : m.unidad === 'g' ? 'gramo' : 'unidad') + '</span><strong data-out="mcost:' + m.id + '"></strong></div>' +
       '<div class="calc"><span>Valor del stock <span class="chip" data-out="mst:' + m.id + '" hidden></span></span><strong data-out="mval:' + m.id + '"></strong></div>' +
-      '</div><div class="buy">' +
+      '</div><details class="fold line"><summary>Anotar una compra</summary><div class="buy">' +
       '<label class="f">Compré más (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-buy-n="' + m.id + '" value=""></label>' +
       '<label class="f">Pagué en total ($, opcional)<input type="text" class="num" inputmode="decimal" data-buy-p="' + m.id + '" value=""></label>' +
       '<button class="btn" data-a="buy" data-id="' + m.id + '">Sumar al stock</button>' +
-      '<p class="msg" data-out="mmsg:' + m.id + '" role="status" hidden></p></div>' +
+      '<p class="msg" data-out="mmsg:' + m.id + '" role="status" hidden></p></div></details>' +
       '<div class="mfoot"><button class="linkbtn" data-a="del-m" data-id="' + m.id + '">Borrar material</button></div></article>';
   }
   function matsView(){
-    var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá lo que tenés y lo que pagaste. Ejemplo: pagué $3.500 por 50 metros de hilo.</p></div>' +
+    var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá hilo por metro, mostacillas por unidad y dijes por gramo: cuánto tenés y cuánto pagaste.</p></div>' +
       '<button class="btn primary" data-a="add-m">+ Nuevo material</button></div>';
     h += '<div class="stat"><span>Valor total del stock</span><strong data-out="msum"></strong><span class="muted">' + S.materiales.length + (S.materiales.length === 1 ? ' material' : ' materiales') + '</span></div>';
     if(!S.materiales.length){
-      h += '<div class="empty"><p>Todavía no cargaste materiales. Empezá con el hilo, las mostacillas y los dijes.</p><button class="btn primary" data-a="add-m">+ Agregar el primero</button></div>';
+      h += '<div class="empty"><p>Todavía no cargaste materia prima. Empezá con el hilo, las mostacillas y los dijes.</p><button class="btn primary" data-a="add-m">+ Agregar el primero</button></div>';
     } else {
       h += S.materiales.map(matCard).join('');
     }
@@ -563,10 +572,10 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
         '<section class="recipe"><h3>Materiales de una pulsera</h3>' + rows +
           '<div><button class="btn" data-a="add-i" data-id="' + p.id + '"' + (S.materiales.length ? '' : ' disabled') + '>+ Agregar material</button>' +
           (S.materiales.length ? '' : ' <span class="muted">Primero cargá materia prima.</span>') + '</div>' +
-          '<div class="extras">' +
+          '<details class="fold line"' + ((+p.manoObra > 0 || +p.otros > 0) ? ' open' : '') + '><summary>Mano de obra y otros gastos (opcional)</summary><div class="extras">' +
             '<label class="f">Mano de obra ($)<input type="text" class="num" inputmode="decimal" ' + dd + ' data-f="manoObra" value="' + nv(p.manoObra) + '\"></label>' +
             '<label class="f">Packaging y otros ($)<input type="text" class="num" inputmode="decimal" ' + dd + ' data-f="otros" value="' + nv(p.otros) + '\"></label>' +
-          '</div></section>' +
+          '</div></details></section>' +
         '<section class="result">' +
           '<dl class="lines"><dt>Materiales</dt><dd data-out="pmat:' + p.id + '"></dd><dt>Mano de obra y otros</dt><dd data-out="pextra:' + p.id + '"></dd>' +
           '<dt class="tot">Costo del producto terminado</dt><dd class="tot" data-out="pcost:' + p.id + '"></dd></dl>' +
@@ -581,13 +590,13 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       '<div class="mfoot"><button class="linkbtn" data-a="del-p" data-id="' + p.id + '">Borrar pulsera</button></div></article>';
   }
   function prodsView(){
-    var h = '<div class="bar"><div><h2>Pulseras</h2><p class="sub">Armá la receta de cada modelo y mirá cuánto te cuesta y a cuánto conviene venderla.</p></div>' +
+    var h = '<div class="bar"><div><h2>Pulseras</h2><p class="sub">Elegí qué materiales lleva cada pulsera y la ganancia: el costo y el precio se calculan solos.</p></div>' +
       '<button class="btn primary" data-a="add-p">+ Nueva pulsera</button></div>';
-    h += '<div class="cfg"><label class="f">Ganancia sugerida para pulseras nuevas (%)<input type="text" class="num" inputmode="decimal" data-k="c" data-f="margenDefault" value="' + nv(S.config.margenDefault) + '\"></label>' +
+    h += '<details class="fold"><summary>Ajustes de precio: ganancia sugerida y redondeo</summary><div class="cfg"><label class="f">Ganancia sugerida para pulseras nuevas (%)<input type="text" class="num" inputmode="decimal" data-k="c" data-f="margenDefault" value="' + nv(S.config.margenDefault) + '\"></label>' +
       '<label class="f">Redondear el precio<select data-k="c" data-f="redondeoModo">' +
       [['arriba','Hacia arriba, de a $50'],['abajo','Hacia abajo, de a $50'],['no','Sin redondear']].map(function(o){
         return '<option value="' + o[0] + '"' + ((!(+S.config.redondeo > 0) ? 'no' : S.config.redondeoDir === 'abajo' ? 'abajo' : 'arriba') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-      }).join('') + '</select></label></div>';
+      }).join('') + '</select></label></div></details>';
     if(!S.productos.length){
       h += '<div class="empty"><p>Todavía no armaste ninguna pulsera.</p><button class="btn primary" data-a="add-p">+ Crear la primera</button></div>';
     } else {
@@ -602,15 +611,17 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       '<div class="sname"><strong>' + n + ' <span class="chip" data-out="sst:' + p.id + '" hidden>Sin stock</span></strong><span class="muted" data-out="sinfo:' + p.id + '"></span></div>' +
       '<div class="sqty"><button class="icon" aria-label="Restar una ' + n + '" data-a="st-dec" ' + d + '>−</button>' +
       '<input type="text" class="num" inputmode="numeric" aria-label="Cantidad de ' + n + '" data-k="p" ' + d + ' data-f="stock" value="' + nv(p.stock) + '">' +
-      '<button class="icon" aria-label="Sumar una ' + n + '" data-a="st-inc" ' + d + '>+</button></div></div>';
+      '<button class="icon" aria-label="Sumar una ' + n + '" data-a="st-inc" ' + d + '>+</button></div>' +
+      '<button class="linkbtn" aria-label="Quitar ' + n + ' del stock" data-a="st-del" ' + d + '>Quitar</button></div>';
   }
   function stockView(){
-    var h = '<div class="bar"><div><h2>Stock de pulseras</h2><p class="sub">Las pulseras terminadas que tenés para vender. Se suman solas cuando anotás las que armaste; restá las que vendés.</p></div></div>';
+    var h = '<div class="bar"><div><h2>Stock de pulseras</h2><p class="sub">Las pulseras terminadas que tenés para vender. Restá las que vendés o quitá la que ya no tengas.</p></div></div>';
     h += '<div class="stat"><span>Pulseras terminadas</span><strong data-out="ssum"></strong><span class="muted" data-out="sval"></span></div>';
-    if(!S.productos.length){
-      h += '<div class="empty"><p>Todavía no armaste ninguna pulsera.</p><a class="btn primary" href="#pulseras">Ir a Pulseras</a></div>';
+    var enStock = S.productos.filter(function(p){ return (+p.stock || 0) > 0; });
+    if(!enStock.length){
+      h += '<div class="empty"><p>No tenés pulseras terminadas. Aparecen acá cuando anotás las que armaste.</p><a class="btn primary" href="#pulseras">Ir a Pulseras</a></div>';
     } else {
-      h += '<article class="card stock">' + S.productos.map(stockRow).join('') + '</article>';
+      h += '<article class="card stock">' + enStock.map(stockRow).join('') + '</article>';
     }
     return h;
   }
@@ -822,7 +833,14 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       var ps = byId(S.productos, id); if(!ps) return;
       ps.stock = Math.max(0, (+ps.stock || 0) + (a === 'st-inc' ? 1 : -1));
       var box = app.querySelector('[data-k="p"][data-id="' + id + '"][data-f="stock"]'); if(box) box.value = nv(ps.stock);
-      save(); refresh();
+      save();
+      if(ps.stock > 0) refresh(); else render();   // al llegar a 0 sale de la lista
+    } else if(a === 'st-del'){
+      // Saca la pulsera del stock de terminadas; la receta sigue en Pulseras.
+      confirmTwice(b, 'st:' + id, '¿Quitar? Tocá otra vez', function(){
+        var pq = byId(S.productos, id); if(!pq) return;
+        pq.stock = 0; save(); render();
+      });
     } else if(a === 'keep-ex'){
       S.ejemplo = false; save(); render();
     } else if(a === 'clear-ex'){
@@ -944,7 +962,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     }
     return '<form class="gform" data-gform="nuevo-m"><h3>Nuevo material</h3><p class="muted">Lo creo con lo que compraste.</p>' +
       '<label class="f">Nombre<input name="nombre" placeholder="Ej: Hilo encerado negro"></label>' +
-      '<label class="f">Se mide en<select name="unidad">' + unitOptions('un') + '</select></label>' +
+      '<label class="f">Tipo<select name="unidad">' + unitOptions('un') + '</select></label>' +
       '<label class="f">Cuánto compré<input type="text" class="num" inputmode="decimal" name="n" value=""></label>' +
       '<label class="f">Cuánto pagué en total ($)<input type="text" class="num" inputmode="decimal" name="pago" value=""></label>' +
       back + 'Crear</button></div></form>';
