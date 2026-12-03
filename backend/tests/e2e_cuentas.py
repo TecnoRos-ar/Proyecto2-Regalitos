@@ -165,14 +165,12 @@ base_estado = {"materiales": [{"id": "m1", "nombre": "Hilo"}, {"id": "m2", "nomb
 paso("Admin guarda el estado", llamar("PUT", "/api/state", base_estado, cookie=ADM)[0] == 200)
 agregado = json.loads(json.dumps(base_estado)); agregado["materiales"].append({"id": "m3", "nombre": "Cuenta"})
 paso("Employee puede agregar un material", llamar("PUT", "/api/state", agregado, cookie=EMP)[0] == 200)
-vacio = {"materiales": [], "productos": [], "config": {}}
-st, b, _ = llamar("PUT", "/api/state", vacio, cookie=EMP)
-paso("Employee NO puede vaciar el estado → 403", st == 403, f"{st} {b}")
 sin_prod = json.loads(json.dumps(agregado)); sin_prod["productos"] = []
-paso("Employee NO puede borrar un producto → 403", llamar("PUT", "/api/state", sin_prod, cookie=EMP)[0] == 403)
+paso("Employee puede borrar un producto", llamar("PUT", "/api/state", sin_prod, cookie=EMP)[0] == 200)
 _, actual, _ = llamar("GET", "/api/state", cookie=EMP)
-paso("El estado quedó intacto tras los rechazos", len(actual["data"]["materiales"]) == 3 and len(actual["data"]["productos"]) == 1, actual)
-paso("Admin sí puede borrar", llamar("PUT", "/api/state", vacio, cookie=ADM)[0] == 200)
+paso("El borrado quedó guardado", len(actual["data"]["materiales"]) == 3 and len(actual["data"]["productos"]) == 0, actual)
+vacio = {"materiales": [], "productos": [], "config": {}}
+paso("Admin puede vaciar el estado", llamar("PUT", "/api/state", vacio, cookie=ADM)[0] == 200)
 
 # ---------- historial y restauración ----------
 st, hist, _ = llamar("GET", "/api/state/history", cookie=EMP)
@@ -185,11 +183,10 @@ _, actual, _ = llamar("GET", "/api/state", cookie=ADM)
 paso("Restaurar devuelve los 3 materiales", st == 200 and len(actual["data"]["materiales"]) == 3, actual)
 paso("Restaurar una versión inexistente → 404", llamar("POST", "/api/state/history/99999999/restore", cookie=ADM)[0] == 404)
 
-# ---------- materiales por API: borrar solo admin ----------
+# ---------- materiales por API: cualquier cuenta borra ----------
 st, m, _ = llamar("POST", "/api/materials", {"name": "Hilo API", "unit": "m"}, cookie=EMP)
 paso("Employee crea material por API", st == 201, f"{st} {m}")
-paso("Employee NO borra material por API → 403", llamar("DELETE", f"/api/materials/{m['id']}", cookie=EMP)[0] == 403)
-paso("Admin borra material por API → 204", llamar("DELETE", f"/api/materials/{m['id']}", cookie=ADM)[0] == 204)
+paso("Employee borra material por API → 204", llamar("DELETE", f"/api/materials/{m['id']}", cookie=EMP)[0] == 204)
 
 # ---------- páginas ----------
 for ruta, texto in [("/register", "Crear cuenta"), ("/account", "Cambiar contraseña"), ("/login", 'href="/register"')]:

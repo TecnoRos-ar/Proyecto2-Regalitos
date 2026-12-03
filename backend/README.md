@@ -37,6 +37,8 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
 - POST   /api/production    { product_id, quantity }
 - GET    /api/movements
 - GET    /api/state, PUT /api/state   (estado de la app web)
+- POST   /api/photos (cuerpo: JPEG de hasta 600 KB) → { id }; GET /api/photos/:id. Fotos de las pulseras;
+  el estado guarda solo el id. La página achica la imagen antes de subirla.
 - Auth (correo y contraseña): /api/auth/login, /api/auth/logout, /api/auth/me
 - Recuperación de contraseña: POST /api/auth/password/forgot { email }, POST /api/auth/password/reset { token, password }; páginas /forgot y /reset
 - Admin: /api/admin/users (GET/POST), /api/admin/users/:id (PUT/DELETE)
@@ -46,11 +48,18 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
   (con sesión). Cierra las demás sesiones. Página /account.
 - Historial del estado (admin): GET /api/state/history, POST /api/state/history/:id/restore
 
+## La página
+- Redondeo del precio: hacia arriba o hacia abajo, al múltiplo elegido (por defecto $50).
+- Cada pulsera puede llevar una foto y tiene su cantidad de terminadas. "Descontar del stock"
+  baja la materia prima y suma las pulseras armadas; la pestaña **Stock** las lista con su cantidad.
+- Golondrina (botón con forma de pulsera): avisa lo pendiente y anota por el usuario las pulseras
+  armadas, las vendidas, las compras de material y las altas. No usa servicios externos.
+
 ## Permisos
 | Acción | admin | employee |
 |---|---|---|
 | Ver y editar materiales/productos, producir | sí | sí |
-| Borrar materiales o productos (en /api/state o DELETE /api/materials/:id) | sí | no (403) |
+| Borrar materiales o productos (en /api/state o DELETE /api/materials/:id) | sí | sí |
 | Usuarios, aprobar registros, historial y restaurar | sí | no |
 
 ## Producción
