@@ -231,6 +231,12 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
 #g-btn .gcount{position:absolute; top:-4px; right:-4px; min-width:22px; height:22px; border-radius:11px; background:var(--b3); color:#fff;
   font:700 12px/22px var(--f-body); padding:0 6px; text-align:center}
 @media (prefers-reduced-motion: no-preference){
+  #g-btn svg .aro{transform-origin:32px 32px; animation:ggiro 18s linear infinite}
+  #g-btn svg .cara{transform-origin:32px 34px; animation:gcabeceo 3.6s ease-in-out infinite}
+  @keyframes ggiro{to{transform:rotate(360deg)}}
+  @keyframes gcabeceo{0%,100%{transform:rotate(-6deg)} 50%{transform:rotate(6deg)}}
+}
+@media (prefers-reduced-motion: no-preference){
   #g-btn .gcount{animation:glatido 1.5s ease-in-out infinite}
   @keyframes glatido{0%,100%{transform:scale(.85)} 50%{transform:scale(1.25)}}
 }
@@ -583,7 +589,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
   }
   function matsView(){
     var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá hilo por metro, mostacillas por unidad y dijes por gramo: la cantidad que tenés y el precio.</p></div>' +
-      '<button class="btn primary" data-a="add-m">+ Nuevo material</button></div>';
+      (S.materiales.length ? '<button class="btn primary" data-a="add-m">+ Nuevo material</button>' : '') + '</div>';
     h += '<div class="stat"><span>Valor total del stock</span><strong data-out="msum"></strong><span class="muted">' + S.materiales.length + (S.materiales.length === 1 ? ' material' : ' materiales') + '</span></div>';
     h += adding === 'm' ? newForm() : '';
     if(!S.materiales.length && adding === 'm'){ /* solo el formulario */ }
@@ -645,7 +651,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
   }
   function prodsView(){
     var h = '<div class="bar"><div><h2>Pulseras</h2><p class="sub">Elegí qué materiales lleva cada pulsera y la ganancia: el costo y el precio se calculan solos.</p></div>' +
-      '<button class="btn primary" data-a="add-p">+ Nueva pulsera</button></div>';
+      (S.productos.length ? '<button class="btn primary" data-a="add-p">+ Nueva pulsera</button>' : '') + '</div>';
     h += '<details class="fold"><summary>Ajustes de precio: ganancia sugerida y redondeo</summary><div class="cfg"><label class="f">Ganancia sugerida para pulseras nuevas (%)<input type="text" class="num" inputmode="decimal" data-k="c" data-f="margenDefault" value="' + nv(S.config.margenDefault) + '\"></label>' +
       '<label class="f">Redondear el precio<select data-k="c" data-f="redondeoModo">' +
       [['arriba','Hacia arriba, de a $50'],['abajo','Hacia abajo, de a $50'],['no','Sin redondear']].map(function(o){
@@ -932,7 +938,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
       // No se crea nada todavía: se abre el formulario y recién se guarda con los datos completos.
       adding = a === 'add-m' ? 'm' : 'p'; pendingFocus = '.newf [name="nombre"]'; render();
     } else if(a === 'cancel-new'){
-      pendingFocus = adding === 'm' ? '.bar [data-a="add-m"]' : '.bar [data-a="add-p"]'; adding = null; render();
+      pendingFocus = adding === 'm' ? '[data-a="add-m"]' : '[data-a="add-p"]'; adding = null; render();
     } else if(a === 'del-m'){
       var usos = S.productos.filter(function(p){ return p.receta.some(function(r){ return r.matId === id; }); }).length;
       confirmTwice(b, 'm' + id, usos ? 'Se usa en ' + usos + (usos === 1 ? ' pulsera' : ' pulseras') + '. Tocá otra vez para borrar' : '', function(){
@@ -1034,12 +1040,14 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
   var gBtn = document.getElementById('g-btn'), gPanel = document.getElementById('g-panel');
   var gOpen = false, gTask = null, gPre = '', gMsg = null;
   function gIcon(){
-    // Solo la pulsera: un aro de cuentas de colores.
-    var h = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="var(--line)" stroke-width="1.5"/>';
+    // La pulsera: un aro de cuentas de colores que gira despacio, con una carita feliz en el medio.
+    var h = '<svg viewBox="0 0 64 64" aria-hidden="true"><g class="aro"><circle cx="32" cy="32" r="22" fill="none" stroke="var(--line)" stroke-width="1.5"/>';
     for(var i = 0; i < 12; i++){
       var a = (i / 12) * 2 * Math.PI - Math.PI / 2;
       h += '<circle cx="' + (32 + 22 * Math.cos(a)).toFixed(1) + '" cy="' + (32 + 22 * Math.sin(a)).toFixed(1) + '" r="5" fill="var(--b' + (i % 4 + 1) + ')"/>';
     }
+    h += '</g><g class="cara"><circle cx="26" cy="29" r="2.4" fill="var(--fg)"/><circle cx="38" cy="29" r="2.4" fill="var(--fg)"/>' +
+      '<path d="M24.5 35.5 Q32 43 39.5 35.5" fill="none" stroke="var(--fg)" stroke-width="2.4" stroke-linecap="round"/></g>';
     return h + '</svg>';
   }
   function avisos(){
