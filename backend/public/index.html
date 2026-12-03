@@ -252,10 +252,6 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
 .gacts{display:grid; grid-template-columns:1fr 1fr; gap:8px}
 .gform{display:flex; flex-direction:column; gap:12px}
 .gform .row{display:flex; gap:8px; justify-content:flex-end}
-.gsteps{margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; font-size:14px}
-.gsteps li.done{color:var(--muted); text-decoration:line-through}
-#g-panel details summary{cursor:pointer; font-weight:600; font-size:14px}
-#g-panel details[open] summary{margin-bottom:8px}
 @media (max-width:640px){
   #g-btn{bottom:calc(84px + env(safe-area-inset-bottom, 0px)); width:58px; height:58px}
   #g-btn svg{width:46px; height:46px}
@@ -267,6 +263,17 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
   .sqty{margin-left:66px}
   .sqty input{width:84px}
 }
+
+/* La barra de arriba queda a la vista al bajar (en celular las pestañas ya quedan fijas abajo) */
+@media (min-width:641px){
+  header.top{position:sticky; top:0; z-index:20; background:var(--bg); padding-top:14px; margin-top:-14px; padding-bottom:14px; box-shadow:-40px 0 0 var(--bg), 40px 0 0 var(--bg)}
+}
+
+/* Anotar una compra en la tarjeta del material */
+.buy{display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; border-top:1px solid var(--line); padding-top:16px; margin-top:4px}
+.buy .f{flex:1; min-width:150px}
+.buy .msg{flex-basis:100%; margin:0}
+.price .raw{display:block; font-size:13px; color:var(--muted); margin-top:2px}
 </style>
 
 <div class="wrap">
@@ -278,8 +285,8 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     <div class="right">
       <span id="status" class="busy" role="status">Cargando…</span>
       <nav class="tabs" aria-label="Secciones">
-        <a href="#pulseras" id="t-pulseras">Pulseras</a>
         <a href="#materia-prima" id="t-materia-prima">Materia prima</a>
+        <a href="#pulseras" id="t-pulseras">Pulseras</a>
         <a href="#stock" id="t-stock">Stock</a>
       </nav>
     </div>
@@ -305,7 +312,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     if(raw){
       if(Array.isArray(raw.materiales)) s.materiales = raw.materiales;
       if(Array.isArray(raw.productos)) s.productos = raw.productos;
-      if(raw.config){ s.config.redondeo = +raw.config.redondeo || 0; s.config.redondeoDir = raw.config.redondeoDir === 'abajo' ? 'abajo' : 'arriba'; s.config.margenDefault = isFinite(+raw.config.margenDefault) ? +raw.config.margenDefault : 100; }
+      if(raw.config){ s.config.redondeo = (+raw.config.redondeo || 0) > 0 ? 50 : 0; s.config.redondeoDir = raw.config.redondeoDir === 'abajo' ? 'abajo' : 'arriba'; s.config.margenDefault = isFinite(+raw.config.margenDefault) ? +raw.config.margenDefault : 100; }
       s.ejemplo = !!raw.ejemplo;
     }
     s.productos.forEach(function(p){
@@ -371,6 +378,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     var cost = mat + extra;
     var g = +p.ganValor || 0;
     var price = p.ganTipo === 'fija' ? cost + g : cost * (1 + g / 100);
+    var raw = price;
     var r = +S.config.redondeo || 0;
     if(r > 0){
       if(S.config.redondeoDir === 'abajo'){
@@ -380,7 +388,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       } else price = Math.ceil(price / r - 1e-9) * r;
     }
     var gain = price - cost;
-    return {mat:mat, extra:extra, cost:cost, price:price, gain:gain, pct: price > 0 ? gain / price * 100 : 0, cap: isFinite(cap) ? cap : null, lim:lim, limId:limId};
+    return {mat:mat, extra:extra, cost:cost, price:price, raw:raw, gain:gain, pct: price > 0 ? gain / price * 100 : 0, cap: isFinite(cap) ? cap : null, lim:lim, limId:limId};
   }
 
   /* ---------- guardado ---------- */
@@ -505,7 +513,12 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       '<label class="f">por (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="cantCompra" value="' + nv(m.cantCompra) + '\"></label>' +
       '<div class="calc"><span>Costo por ' + (m.unidad === 'm' ? 'metro' : m.unidad === 'g' ? 'gramo' : 'unidad') + '</span><strong data-out="mcost:' + m.id + '"></strong></div>' +
       '<div class="calc"><span>Valor del stock <span class="chip" data-out="mst:' + m.id + '" hidden></span></span><strong data-out="mval:' + m.id + '"></strong></div>' +
-      '</div><div class="mfoot"><button class="linkbtn" data-a="del-m" data-id="' + m.id + '">Borrar material</button></div></article>';
+      '</div><div class="buy">' +
+      '<label class="f">Compré más (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-buy-n="' + m.id + '" value=""></label>' +
+      '<label class="f">Pagué en total ($, opcional)<input type="text" class="num" inputmode="decimal" data-buy-p="' + m.id + '" value=""></label>' +
+      '<button class="btn" data-a="buy" data-id="' + m.id + '">Sumar al stock</button>' +
+      '<p class="msg" data-out="mmsg:' + m.id + '" role="status" hidden></p></div>' +
+      '<div class="mfoot"><button class="linkbtn" data-a="del-m" data-id="' + m.id + '">Borrar material</button></div></article>';
   }
   function matsView(){
     var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá lo que tenés y lo que pagaste. Ejemplo: pagué $3.500 por 50 metros de hilo.</p></div>' +
@@ -559,7 +572,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
           '<dt class="tot">Costo del producto terminado</dt><dd class="tot" data-out="pcost:' + p.id + '"></dd></dl>' +
           '<div class="gainrow"><label class="f">Ganancia<select ' + dd + ' data-f="ganTipo"><option value="pct"' + (p.ganTipo !== 'fija' ? ' selected' : '') + '>% sobre el costo</option><option value="fija"' + (p.ganTipo === 'fija' ? ' selected' : '') + '>$ fija por pulsera</option></select></label>' +
           '<label class="f">' + (p.ganTipo === 'fija' ? 'Monto ($)' : 'Porcentaje (%)') + '<input type="text" class="num" inputmode="decimal" ' + dd + ' data-f="ganValor" value="' + nv(p.ganValor) + '\"></label></div>' +
-          '<div class="price"><small>Precio de venta</small><strong data-out="pprice:' + p.id + '"></strong><span class="gainchip" data-out="pgain:' + p.id + '"></span></div>' +
+          '<div class="price"><small>Precio de venta</small><strong data-out="pprice:' + p.id + '"></strong><span class="raw" data-out="praw:' + p.id + '" hidden></span><span class="gainchip" data-out="pgain:' + p.id + '"></span></div>' +
           '<p class="cap" data-out="pcap:' + p.id + '"></p>' +
           '<p class="cap" data-out="pstock:' + p.id + '"></p>' +
           '<div class="prod"><label class="f">Armé (pulseras)<input type="text" class="num" inputmode="numeric" value="1" data-nid="' + p.id + '"></label><button class="btn" data-a="produce" data-id="' + p.id + '">Descontar del stock</button></div>' +
@@ -571,12 +584,10 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     var h = '<div class="bar"><div><h2>Pulseras</h2><p class="sub">Armá la receta de cada modelo y mirá cuánto te cuesta y a cuánto conviene venderla.</p></div>' +
       '<button class="btn primary" data-a="add-p">+ Nueva pulsera</button></div>';
     h += '<div class="cfg"><label class="f">Ganancia sugerida para pulseras nuevas (%)<input type="text" class="num" inputmode="decimal" data-k="c" data-f="margenDefault" value="' + nv(S.config.margenDefault) + '\"></label>' +
-      '<div class="f" role="group" aria-label="Redondear el precio">Redondear el precio<div class="pair">' +
-      '<select aria-label="Sentido del redondeo" data-k="c" data-f="redondeoDir"><option value="arriba"' + (S.config.redondeoDir !== 'abajo' ? ' selected' : '') + '>Hacia arriba</option><option value="abajo"' + (S.config.redondeoDir === 'abajo' ? ' selected' : '') + '>Hacia abajo</option></select>' +
-      '<select aria-label="Múltiplo del redondeo" data-k="c" data-f="redondeo">' +
-      [[0,'Sin redondeo'],[10,'a múltiplos de $10'],[50,'a múltiplos de $50'],[100,'a múltiplos de $100'],[500,'a múltiplos de $500']].map(function(o){
-        return '<option value="' + o[0] + '"' + (+S.config.redondeo === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-      }).join('') + '</select></div></div></div>';
+      '<label class="f">Redondear el precio<select data-k="c" data-f="redondeoModo">' +
+      [['arriba','Hacia arriba, de a $50'],['abajo','Hacia abajo, de a $50'],['no','Sin redondear']].map(function(o){
+        return '<option value="' + o[0] + '"' + ((!(+S.config.redondeo > 0) ? 'no' : S.config.redondeoDir === 'abajo' ? 'abajo' : 'arriba') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></label></div>';
     if(!S.productos.length){
       h += '<div class="empty"><p>Todavía no armaste ninguna pulsera.</p><button class="btn primary" data-a="add-p">+ Crear la primera</button></div>';
     } else {
@@ -661,6 +672,11 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       put('pextra:' + p.id, money(c.extra));
       put('pcost:' + p.id, money(c.cost));
       put('pprice:' + p.id, money(c.price));
+      var rawEl = outs['praw:' + p.id];
+      if(rawEl){
+        rawEl.hidden = Math.abs(c.price - c.raw) < 0.005;
+        rawEl.textContent = 'Sin redondear: ' + money(c.raw);
+      }
       put('pgain:' + p.id, 'Ganancia ' + money(c.gain) + ' · ' + qty(c.pct) + '% del precio');
       put('pcap:' + p.id, c.cap === null ? 'Agregá materiales para ver cuántas podés armar con tu stock.' :
         c.cap <= 0 ? 'Con tu stock no alcanza para armar una (te falta: ' + c.lim + ').' :
@@ -683,6 +699,10 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     var v = t.value;
     if(t.classList.contains('num')){ v = num(t.value); if(v < 0){ v = 0; t.value = 0; } }
     if(f === 'stock' && k === 'p') v = Math.floor(v);
+    if(k === 'c' && f === 'redondeoModo'){
+      S.config.redondeo = v === 'no' ? 0 : 50; S.config.redondeoDir = v === 'abajo' ? 'abajo' : 'arriba';
+      refresh(); save(); return;
+    }
     if(k === 'm'){ var m = byId(S.materiales, id); if(!m) return; m[f] = v; }
     else if(k === 'p'){ var p = byId(S.productos, id); if(!p) return; p[f] = v; }
     else if(k === 'i'){ var q = byId(S.productos, id); if(!q) return; var r = q.receta[+t.getAttribute('data-i')]; if(!r) return; r[f] = v; }
@@ -783,6 +803,18 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       save(); render();
     } else if(a === 'produce'){
       produce(id);
+    } else if(a === 'buy'){
+      var mb = byId(S.materiales, id); if(!mb) return;
+      var bn = app.querySelector('[data-buy-n="' + id + '"]'), bp = app.querySelector('[data-buy-p="' + id + '"]');
+      var rb = doBuy(mb, num(bn.value), num(bp.value));
+      if(rb.ok){
+        // Se actualizan los campos a la vista sin redibujar, para no perder el mensaje.
+        ['stock', 'precioCompra', 'cantCompra'].forEach(function(f){
+          var el = app.querySelector('[data-k="m"][data-id="' + id + '"][data-f="' + f + '"]'); if(el) el.value = nv(mb[f]);
+        });
+        bn.value = ''; bp.value = ''; save(); refresh();
+      }
+      var mm = outs['mmsg:' + id]; mm.hidden = false; mm.className = 'msg ' + (rb.ok ? 'ok' : 'warn'); mm.textContent = rb.text;
     } else if(a === 'del-foto'){
       var pf = byId(S.productos, id); if(!pf) return;
       delete pf.foto; save(); render();
@@ -905,7 +937,10 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     }
     if(gTask === 'nueva-p'){
       return '<form class="gform" data-gform="nueva-p"><h3>Nueva pulsera</h3><p class="muted">La creo y te llevo a armar la receta.</p>' +
-        '<label class="f">Nombre<input name="nombre" placeholder="Ej: Pulsera celeste y blanca"></label>' + back + 'Crear</button></div></form>';
+        '<label class="f">Nombre<input name="nombre" placeholder="Ej: Pulsera celeste y blanca"></label>' +
+        '<label class="f">Mano de obra ($, opcional)<input type="text" class="num" inputmode="decimal" name="manoObra" value=""></label>' +
+        '<label class="f">Packaging y otros ($, opcional)<input type="text" class="num" inputmode="decimal" name="otros" value=""></label>' +
+        back + 'Crear</button></div></form>';
     }
     return '<form class="gform" data-gform="nuevo-m"><h3>Nuevo material</h3><p class="muted">Lo creo con lo que compraste.</p>' +
       '<label class="f">Nombre<input name="nombre" placeholder="Ej: Hilo encerado negro"></label>' +
@@ -930,14 +965,6 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
         [['arme','Armé pulseras'],['vendi','Vendí pulseras'],['compra','Compré material'],['nueva-p','Nueva pulsera'],['nuevo-m','Nuevo material'],['ver-stock','Ver mi stock']].map(function(o){
           return '<button type="button" class="btn" data-g="task" data-t="' + o[0] + '">' + o[1] + '</button>';
         }).join('') + '</div></div>';
-      var pasos = [
-        [S.materiales.length > 0, 'Cargá la materia prima: qué tenés y cuánto pagaste.'],
-        [S.productos.length > 0, 'Creá una pulsera y ponele nombre y foto.'],
-        [S.productos.some(function(p){ return needs(p).length > 0; }), 'Armá su receta: qué materiales lleva y cuánto.'],
-        [S.productos.some(function(p){ return (+p.stock || 0) > 0; }), 'Anotá las que armás y las que vendés: el stock se lleva solo.']
-      ];
-      h += '<details' + (pasos.every(function(x){ return x[0]; }) ? '' : ' open') + '><summary>Cómo se usa</summary><ol class="gsteps">' +
-        pasos.map(function(x){ return '<li' + (x[0] ? ' class="done"' : '') + '>' + x[1] + (x[0] ? ' (hecho)' : '') + '</li>'; }).join('') + '</ol></details>';
     }
     gPanel.innerHTML = h;
   }
@@ -983,7 +1010,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       res = !m ? {ok:false, text:'Elegí un material.'} : doBuy(m, num(val('n')), num(val('pago')));
     } else if(kind === 'nueva-p'){
       var pid = uid();
-      S.productos.push({id:pid, nombre:val('nombre').trim(), receta:[], manoObra:0, otros:0, ganTipo:'pct', ganValor:+S.config.margenDefault || 0, stock:0});
+      S.productos.push({id:pid, nombre:val('nombre').trim(), receta:[], manoObra:Math.max(0, num(val('manoObra'))), otros:Math.max(0, num(val('otros'))), ganTipo:'pct', ganValor:+S.config.margenDefault || 0, stock:0});
       res = {ok:true, text:'Listo, la creé. Ahora agregale los materiales de la receta.'};
       after = function(){ go('pulseras', S.materiales.length ? '[data-a="add-i"][data-id="' + pid + '"]' : '[data-k="p"][data-id="' + pid + '"][data-f="nombre"]'); };
     } else if(kind === 'nuevo-m'){
@@ -998,7 +1025,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
     if(res.ok && after) after(); else gFocus();
   });
 
-  function tabFromHash(){ var h = location.hash; return h === '#materia-prima' ? 'materia-prima' : h === '#stock' ? 'stock' : 'pulseras'; }
+  function tabFromHash(){ var h = location.hash; return h === '#pulseras' ? 'pulseras' : h === '#stock' ? 'stock' : 'materia-prima'; }
   function route(){ tab = tabFromHash(); render(); }
   window.addEventListener('hashchange', route);
   tab = tabFromHash();
@@ -1027,7 +1054,7 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
       const box = document.createElement('div');
       box.style.cssText = 'display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)';
       const mail = box.appendChild(document.createElement('a'));
-      mail.href = 'mailto:msgsolucionesdigitales@yahoo.com'; mail.textContent = 'msgsolucionesdigitales@yahoo.com';
+      mail.href = 'mailto:msgsolucionesdigitales@gmail.com'; mail.textContent = 'msgsolucionesdigitales@gmail.com';
       mail.style.cssText = 'color:inherit';
       const btn = document.createElement('button');
       btn.className = 'btn'; btn.textContent = 'Salir';
