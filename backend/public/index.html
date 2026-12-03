@@ -102,8 +102,9 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--accent); outlin
 .recipe{display:flex; flex-direction:column; gap:10px}
 .ing{display:flex; flex-wrap:wrap; align-items:center; gap:8px}
 .ing select{flex:1 1 190px}
-.qty{display:flex; align-items:center; gap:6px; width:112px}
-.qty .u{color:var(--muted); font-size:13px; width:20px}
+.qty{display:flex; align-items:center; gap:8px; width:150px}
+.qty .u{color:var(--muted); font-size:13px; width:62px; flex:none}
+.qty input{min-width:0}
 .isub{margin-left:auto; min-width:72px; text-align:right; font-variant-numeric:tabular-nums; color:var(--muted)}
 .extras{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-top:6px}
 .result{background:var(--panel); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:14px; min-width:0}
@@ -312,6 +313,12 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
 .foot{margin-top:44px; padding-top:16px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); text-align:center; overflow-wrap:anywhere}
 .foot a{color:inherit}
 .foot a:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:4px}
+
+/* Receta en escritorio: material, cantidad con su unidad, costo y quitar, todo en un renglón */
+@media (min-width:641px){
+  .ing{display:grid; grid-template-columns:minmax(0,1fr) 150px minmax(64px,auto) 40px; gap:10px; align-items:center}
+  .ing > :nth-child(3){text-align:right}
+}
 </style>
 
 <div class="wrap">
@@ -611,7 +618,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     var found = !!byId(S.materiales, sel);
     var h = (found ? '' : '<option value="" selected>Elegí un material</option>');
     S.materiales.forEach(function(m){
-      h += '<option value="' + m.id + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.nombre || '(sin nombre)') + ' · ' + (UN[m.unidad] || UN.un).abbr + '</option>';
+      h += '<option value="' + m.id + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.nombre || '(sin nombre)') + '</option>';
     });
     return h;
   }
@@ -627,7 +634,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
       var m = byId(S.materiales, r.matId);
       var d = 'data-k="i" data-id="' + p.id + '" data-i="' + i + '"';
       return '<div class="ing"><select aria-label="Material" ' + d + ' data-f="matId">' + matOptions(r.matId) + '</select>' +
-        '<div class="qty"><input type="text" class="num" inputmode="' + (m && entero(m.unidad) ? 'numeric' : 'decimal') + '" aria-label="Cantidad" ' + d + ' data-f="cant" value="' + nv(r.cant) + '\"><span class="u">' + (m ? (UN[m.unidad] || UN.un).abbr : '') + '</span></div>' +
+        '<div class="qty"><input type="text" class="num" inputmode="' + (m && entero(m.unidad) ? 'numeric' : 'decimal') + '" aria-label="Cantidad" ' + d + ' data-f="cant" value="' + nv(r.cant) + '\"><span class="u">' + (m ? (UN[m.unidad] || UN.un).long : '') + '</span></div>' +
         '<span class="isub" data-out="isub:' + p.id + ':' + i + '"></span>' +
         '<button class="icon" aria-label="Quitar material" data-a="del-i" data-id="' + p.id + '" data-i="' + i + '">×</button></div>';
     }).join('');
@@ -1009,7 +1016,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     var faltan = [], uso = needs(p);
     uso.forEach(function(u){
       var m = u.m, need = u.cant * n;
-      if((+m.stock || 0) < need - 1e-9) faltan.push(nombreM(m) + ': te faltan ' + qty(need - (+m.stock || 0)) + ' ' + (UN[m.unidad] || UN.un).abbr);
+      if((+m.stock || 0) < need - 1e-9) faltan.push(nombreM(m) + ': te faltan ' + qty(need - (+m.stock || 0)) + ' ' + (UN[m.unidad] || UN.un).long);
     });
     if(faltan.length) return {ok:false, text:'No alcanza el stock. ' + faltan.join(' · ')};
     if((+p.stock || 0) + n > MAXP) return {ok:false, text:'El stock de una pulsera no puede pasar de ' + qty(MAXP) + '.'};
@@ -1031,7 +1038,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     if((+m.stock || 0) + cant > MAXQ) return {ok:false, text:'La cantidad no puede pasar de ' + qty(MAXQ) + '.'};
     m.stock = Math.round(((+m.stock || 0) + cant) * 1e6) / 1e6;
     if(pago > 0){ m.precioCompra = pago; m.cantCompra = cant; }
-    return {ok:true, text:'Listo. Ahora tenés ' + qty(m.stock) + ' ' + (UN[m.unidad] || UN.un).abbr + ' de ' + nombreM(m) + (pago > 0 ? ' y actualicé su costo.' : '.')};
+    return {ok:true, text:'Listo. Ahora tenés ' + qty(m.stock) + ' ' + (UN[m.unidad] || UN.un).long + ' de ' + nombreM(m) + (pago > 0 ? ' y actualicé su costo.' : '.')};
   }
   function produce(id){
     var p = byId(S.productos, id); if(!p) return;
@@ -1098,13 +1105,13 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
       if(!S.productos.length) return '<p>Primero creá una pulsera.</p><div class="row"><button type="button" class="btn" data-g="back">Volver</button></div>';
       return '<form class="gform" data-gform="' + gTask + '"><h3>' + (gTask === 'arme' ? 'Armé pulseras' : 'Vendí pulseras') + '</h3>' +
         '<p class="muted">' + (gTask === 'arme' ? 'Descuento la materia prima y las sumo al stock.' : 'Las resto del stock de terminadas.') + '</p>' +
-        '<label class="f">Pulsera<select name="id">' + gOptions(S.productos, nombreP, gPre, function(p){ return ' · ' + qty(p.stock) + ' en stock'; }) + '</select></label>' + cant +
+        '<label class="f">Pulsera<select name="id">' + gOptions(S.productos, nombreP, gPre, function(p){ return ' (' + qty(p.stock) + ' en stock)'; }) + '</select></label>' + cant +
         back + 'Anotar</button></div></form>';
     }
     if(gTask === 'compra'){
       if(!S.materiales.length) return '<p>Primero cargá un material.</p><div class="row"><button type="button" class="btn" data-g="back">Volver</button></div>';
       return '<form class="gform" data-gform="compra"><h3>Compré material</h3><p class="muted">Sumo lo comprado al stock. Si pone cuánto pagó, actualizo el precio.</p>' +
-        '<label class="f">Material<select name="id">' + gOptions(S.materiales, nombreM, gPre, function(m){ return ' · ' + (UN[m.unidad] || UN.un).long; }) + '</select></label>' +
+        '<label class="f">Material<select name="id">' + gOptions(S.materiales, nombreM, gPre, function(m){ return ' (' + (UN[m.unidad] || UN.un).long + ')'; }) + '</select></label>' +
         '<label class="f">Cuánto compré<input type="text" class="num" inputmode="decimal" name="n" value=""></label>' +
         '<label class="f">Cuánto pagué en total ($, opcional)<input type="text" class="num" inputmode="decimal" name="pago" value=""></label>' +
         back + 'Anotar</button></div></form>';
