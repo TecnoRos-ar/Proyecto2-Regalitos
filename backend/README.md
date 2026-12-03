@@ -40,7 +40,14 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
 - POST   /api/photos (cuerpo: JPEG de hasta 600 KB) → { id }; GET /api/photos/:id. Fotos de las pulseras;
   el estado guarda solo el id. La página achica la imagen antes de subirla.
 - Auth (correo y contraseña): /api/auth/login, /api/auth/logout, /api/auth/me
-- Recuperación de contraseña: POST /api/auth/password/forgot { email }, POST /api/auth/password/reset { token, password }; páginas /forgot y /reset
+- Recuperación de contraseña **sin servicios externos**:
+  - Código personal: al primer ingreso, POST /api/auth/login devuelve `recovery_code` (se muestra una sola vez;
+    se guarda solo su hash). En /forgot: POST /api/auth/password/recover { email, code, password }. El código
+    sirve una vez (al próximo ingreso se entrega otro). En /account: POST /api/auth/recovery-code
+    { current_password } genera uno nuevo. Intentos fallidos: mismo tope por cuenta y conexión que el login.
+  - Enlace del admin: en /admin, "Enlace de contraseña" → POST /api/admin/users/:id/reset-link (24 h, un uso).
+  - Opcional, con correo configurado: POST /api/auth/password/forgot { email } manda el enlace por mail
+    (GET /api/auth/options dice si hay correo). Página /reset para los dos enlaces.
 - Admin: /api/admin/users (GET/POST), /api/admin/users/:id (PUT/DELETE)
 - Registro: POST /api/auth/register { email, password, name? } → la cuenta (employee) se puede usar
   enseguida, sin confirmar el correo. Página /register. `ALLOW_REGISTRATION=false` lo apaga.

@@ -128,6 +128,7 @@ async function load() {
           <button data-action="toggle" data-active="${u.active}">
             ${u.active ? 'Desactivar' : 'Activar'}
           </button>
+          <button data-action="reset">Enlace de contraseña</button>
           <button data-action="role" data-role="${u.role}">
             ${u.role === 'admin' ? '→ empleado' : '→ admin'}
           </button>
@@ -148,6 +149,14 @@ $('#users').addEventListener('click', async (e) => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ active: btn.dataset.active !== 'true' })
       });
+    } else if (btn.dataset.action === 'reset') {
+      const email = btn.closest('tr').querySelector('td').textContent.trim();
+      if (!confirm('¿Crear un enlace para que ' + email + ' elija una contraseña nueva? Vale 24 horas.')) return;
+      const r = await api('/api/admin/users/' + id + '/reset-link', { method: 'POST' });
+      try { await navigator.clipboard.writeText(r.link); } catch {}
+      prompt('Pasale este enlace a ' + email + ' (WhatsApp, en persona). Vale 24 horas y una sola vez.' +
+             '\nYa quedó copiado:', r.link);
+      return;
     } else if (btn.dataset.action === 'role') {
       const newRole = btn.dataset.role === 'admin' ? 'employee' : 'admin';
       if (!confirm('Cambiar rol a ' + newRole + '?')) return;

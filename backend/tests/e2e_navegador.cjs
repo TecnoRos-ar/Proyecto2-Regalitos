@@ -49,7 +49,7 @@ async function api(method, path, body, cookie) {
 
   // 1) Registro por la pantalla
   await page.goto(BASE + '/login');
-  paso('La pantalla de ingreso no pide código 2FA', (await page.locator('#code').count()) === 0);
+  paso('La pantalla de ingreso no pide código 2FA', (await page.locator('input[autocomplete="one-time-code"]').count()) === 0);
   await page.click('a[href="/register"]');
   await page.fill('#name', 'Prueba Navegador');
   await page.fill('#email', email);
@@ -63,10 +63,16 @@ async function api(method, path, body, cookie) {
   await page.waitForSelector('#registered_ok:not(.hidden)');
   paso('Registro lleva al ingreso con el aviso y el correo cargado', (await page.inputValue('#email')) === email);
 
-  // 2) Login simple: correo y contraseña, directo a la app (sin confirmar el correo)
+  // 2) Login simple: correo y contraseña. La primera vez muestra el código de recuperación.
   await page.fill('#password', clave);
-  await Promise.all([page.waitForURL(BASE + '/'), page.click('#b1')]);
-  paso('La cuenta nueva entra directo a la app', true);
+  await page.click('#b1');
+  await page.waitForSelector('#codebox:not(.hidden)');
+  const codigo = (await page.textContent('#code')).trim();
+  paso('El primer ingreso muestra el código de recuperación', /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(codigo), codigo);
+  paso('No deja seguir sin marcar que lo guardó', await page.isDisabled('#go'));
+  await page.check('#saved');
+  await Promise.all([page.waitForURL(BASE + '/'), page.click('#go')]);
+  paso('La cuenta nueva entra a la app', true);
 
   // 5) Guardado con caída de red: se reintenta y no se pierde el cambio (REG-HAL-09)
   await page.goto(BASE + '/#materia-prima');
@@ -112,24 +118,53 @@ async function api(method, path, body, cookie) {
   r = await api('POST', '/api/auth/login', { email, password: 'nueva-clave-123' });
   paso('La contraseña nueva sirve para entrar', r.status === 200, r.status);
 
-  // 8) Recuperar la contraseña desde la pantalla
+  // 8) Recuperar la contraseña con el código, desde la pantalla (sin correo)
   await page.context().clearCookies();
   await page.goto(BASE + '/login');
   await page.click('a[href="/forgot"]');
+  paso('Sin correo configurado no ofrece el envío por mail', await page.isHidden('#fm'));
   await page.fill('#email', email);
-  const desde = tamLog();
-  await page.click('#b');
-  await page.waitForSelector('#done:not(.hidden)');
-  const reset = await enlace('reset', desde);
-  paso('Llega el enlace de recuperación', !!reset);
-  await page.goto(BASE + reset);
+  await page.fill('#code', codigo.toLowerCase());
   await page.fill('#p1', 'recuperada-123');
   await page.fill('#p2', 'recuperada-123');
-  await Promise.all([page.waitForURL(/\/login/), page.click('#b')]);
-  await page.fill('#email', email);
+  await Promise.all([page.waitForURL(/\/login\?reset=ok/), page.click('#b')]);
+  paso('Con el código cambia la contraseña y vuelve al ingreso', (await page.inputValue('#email')) === email);
   await page.fill('#password', 'recuperada-123');
-  await Promise.all([page.waitForURL(BASE + '/'), page.click('#b1')]);
-  paso('Entra con la contraseña recuperada', true);
+  await page.click('#b1');
+  await page.waitForSelector('#codebox:not(.hidden)');
+  const codigo2 = (await page.textContent('#code')).trim();
+  paso('Entra con la contraseña nueva y recibe un código nuevo', codigo2 !== codigo);
+  await page.check('#saved');
+  await Promise.all([page.waitForURL(BASE + '/'), page.click('#go')]);
+
+  // 9) Generar un código nuevo desde "Cuenta"
+  await page.goto(BASE + '/account');
+  await page.fill('#cur_c', 'recuperada-123');
+  await page.click('#bc');
+  await page.waitForFunction(() => document.getElementById('newcode').textContent.length > 0);
+  paso('Desde la cuenta genera un código nuevo', (await page.textContent('#newcode')).trim() !== codigo2);
+
+  // 10) Enlace del admin desde /admin
+  await page.context().clearCookies();
+  await page.context().addCookies([{ name: 'session', value: ADM, url: BASE }]);
+  await page.goto(BASE + '/admin');
+  const fila = page.locator('#users tr', { hasText: email });
+  await fila.waitFor();
+  let enlaceAdmin = null;
+  // Primero la confirmación (confirm) y después el enlace (prompt).
+  const alDialogo = d => { if (d.type() === 'prompt') enlaceAdmin = d.defaultValue(); d.accept(); };
+  page.on('dialog', alDialogo);
+  await fila.locator('button[data-action="reset"]').click();
+  for (let i = 0; i < 20 && !enlaceAdmin; i++) await page.waitForTimeout(250);
+  page.off('dialog', alDialogo);
+  paso('El admin obtiene el enlace para cambiar la contraseña', /\/reset\?token=[0-9a-f]{64}$/.test(enlaceAdmin || ''), enlaceAdmin);
+  await page.context().clearCookies();
+  await page.goto(enlaceAdmin);
+  await page.fill('#p1', 'del-admin-123');
+  await page.fill('#p2', 'del-admin-123');
+  await Promise.all([page.waitForURL(/\/login/), page.click('#b')]);
+  const r2 = await api('POST', '/api/auth/login', { email, password: 'del-admin-123' });
+  paso('Con el enlace del admin queda la contraseña nueva', r2.status === 200, r2.status);
 
   await browser.close();
   console.log(fallas.length ? 'FALLAS: ' + fallas.length : '\nOK');

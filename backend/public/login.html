@@ -28,6 +28,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .links a:hover{text-decoration:underline}
 .ok{color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;
   padding:10px 12px;font-size:14px;margin:0 0 6px}
+#code{display:block;font:600 22px/1.4 ui-monospace,monospace;letter-spacing:2px;text-align:center;
+  background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0 4px;user-select:all}
+#copy{background:var(--surface);color:var(--fg);border:1px solid var(--line);margin-top:10px}
+label.check{display:flex;gap:8px;align-items:center;color:var(--fg);font-size:14px;margin-top:16px}
+label.check input{width:auto}
 </style>
 </head>
 <body>
@@ -48,6 +53,16 @@ button:disabled{opacity:.6;cursor:not-allowed}
 
   <div class="err" id="err"></div>
 </form>
+
+<div class="card hidden" id="codebox">
+  <h1>Tu código de recuperación</h1>
+  <p class="sub">Guardalo (anotalo o sacale una foto). Si olvidás la contraseña, con este código elegís una nueva
+    sin ayuda. Lo mostramos <strong>una sola vez</strong>; desde "Cuenta" podés generar otro.</p>
+  <code id="code"></code>
+  <button type="button" id="copy">Copiar código</button>
+  <label class="check"><input type="checkbox" id="saved"> Ya lo guardé</label>
+  <button type="button" id="go" disabled>Continuar</button>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -71,6 +86,12 @@ $('f').addEventListener('submit', async (e) => {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'No pudimos entrar');
+    if (j.recovery_code) {
+      $('f').classList.add('hidden');
+      $('code').textContent = j.recovery_code;
+      $('codebox').classList.remove('hidden');
+      return;
+    }
     location.href = '/';
   } catch (err) {
     $('err').textContent = err.message === 'Failed to fetch' ? 'Sin conexión. Probá de nuevo.' : err.message;
@@ -78,6 +99,12 @@ $('f').addEventListener('submit', async (e) => {
     $('b1').disabled = false;
   }
 });
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('code').textContent); $('copy').textContent = '¡Copiado!'; }
+  catch { $('copy').textContent = 'Seleccionalo y copialo'; }
+});
+$('saved').addEventListener('change', () => { $('go').disabled = !$('saved').checked; });
+$('go').addEventListener('click', () => { location.href = '/'; });
 </script>
 </body>
 </html>
