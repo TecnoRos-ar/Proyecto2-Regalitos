@@ -36,6 +36,15 @@ label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mute
 .badge.employee{background:#EDF1F9;color:#5B6480}
 .badge.off{background:#FBE6E2;color:#B13B2A}
 .empty{text-align:center;color:var(--muted);padding:24px}
+
+/* Ojito para ver la contraseña que se está escribiendo */
+.pw{position:relative;display:block}
+.pw input{padding-right:48px}
+.pw button.eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;min-height:0;margin:0;padding:0;
+  border:0;border-radius:8px;background:none;color:inherit;opacity:.65;display:grid;place-items:center;cursor:pointer}
+.pw button.eye:hover{opacity:1}
+.pw button.eye:focus-visible{opacity:1;outline:2px solid var(--accent, currentColor);outline-offset:-2px}
+.pw button.eye svg{width:22px;height:22px;display:block}
 </style>
 </head>
 <body>
@@ -218,6 +227,26 @@ async function loadHistory() {
 }
 
 boot();
+</script>
+<script>
+/* Ojito: muestra u oculta lo que se escribe en cada campo de contraseña. */
+(function(){
+  var ver = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var ocultar = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.5 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  Array.prototype.forEach.call(document.querySelectorAll('input[type="password"]'), function(inp){
+    var box = document.createElement('span'); box.className = 'pw';
+    inp.parentNode.insertBefore(box, inp); box.appendChild(inp);
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'eye';
+    function pintar(){
+      var visible = inp.type === 'text';
+      b.innerHTML = visible ? ocultar : ver;
+      b.setAttribute('aria-label', visible ? 'Ocultar la contraseña' : 'Mostrar la contraseña');
+      b.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    }
+    b.addEventListener('click', function(){ inp.type = inp.type === 'password' ? 'text' : 'password'; pintar(); });
+    pintar(); box.appendChild(b);
+  });
+})();
 </script>
 </body>
 </html>
