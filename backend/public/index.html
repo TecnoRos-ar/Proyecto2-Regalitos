@@ -1233,8 +1233,15 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
         location.href = '/login';
       };
       const acc = document.createElement('a');
-      acc.href = '/account'; acc.textContent = 'Contraseña';
+      acc.href = '/account'; acc.textContent = 'Cambiar contraseña';
       acc.style.cssText = 'color:inherit';
+      // Cuenta con la que se entró
+      const quien = document.createElement('span');
+      quien.style.cssText = 'overflow-wrap:anywhere;min-width:0';
+      quien.append('Usuario: ');
+      const cuenta = quien.appendChild(document.createElement('strong'));
+      cuenta.textContent = me.email; cuenta.style.cssText = 'color:var(--fg);font-weight:600';
+      box.appendChild(quien);
       box.insertBefore(acc, null);
       box.appendChild(btn);
       right.insertBefore(box, right.firstChild);
