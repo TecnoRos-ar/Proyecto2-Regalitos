@@ -231,8 +231,8 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
 #g-btn .gcount{position:absolute; top:-4px; right:-4px; min-width:22px; height:22px; border-radius:11px; background:var(--b3); color:#fff;
   font:700 12px/22px var(--f-body); padding:0 6px; text-align:center}
 @media (prefers-reduced-motion: no-preference){
-  #g-btn svg .charm{transform-origin:32px 53px; animation:gswing 3.2s ease-in-out infinite}
-  @keyframes gswing{0%,100%{transform:rotate(-7deg)} 50%{transform:rotate(7deg)}}
+  #g-btn .gcount{animation:glatido 1.5s ease-in-out infinite}
+  @keyframes glatido{0%,100%{transform:scale(.85)} 50%{transform:scale(1.25)}}
 }
 #g-panel{position:fixed; right:max(20px, env(safe-area-inset-right, 0px)); bottom:calc(96px + env(safe-area-inset-bottom, 0px)); z-index:30;
   width:min(380px, calc(100vw - 24px)); max-height:min(72vh, 620px); overflow:auto; background:var(--surface); border:1px solid var(--line);
@@ -270,6 +270,9 @@ div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--
 .buy{display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; border-top:1px solid var(--line); padding-top:16px; margin-top:4px}
 .buy .f{flex:1; min-width:150px}
 .buy .msg{flex-basis:100%; margin:0}
+.price strong{overflow-wrap:anywhere}
+.price strong.largo{font-size:26px}
+.stat strong.largo{font-size:17px}
 .price .raw{display:block; font-size:13px; color:var(--muted); margin-top:2px}
 
 /* Lo secundario va plegado para que cada tarjeta muestre solo lo necesario */
@@ -290,6 +293,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
 .stat{min-width:0} .stat strong{max-width:100%}
 @media (max-width:640px){
   #toast{bottom:calc(88px + env(safe-area-inset-bottom, 0px))}
+  .stat strong{font-size:20px}
   /* Stock en celular: foto y nombre arriba; cantidad y Borrar abajo */
   .srow{display:grid; grid-template-columns:52px minmax(0,1fr) auto; align-items:center; gap:12px 14px}
   .srow .sname{grid-column:2 / -1}
@@ -349,15 +353,21 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     });
     s.materiales.forEach(function(m){
       m.nombre = String(m.nombre == null ? '' : m.nombre).slice(0, MAXNOMBRE);
-      m.stock = tope(m.stock, MAXN); m.precioCompra = tope(m.precioCompra, MAXN);
-      m.cantCompra = +m.cantCompra > 0 ? tope(m.cantCompra, MAXN) : 1;
+      m.stock = enRango(m.stock, MAXQ); m.precioCompra = enRango(m.precioCompra, MAXN);
+      if(entero(m.unidad)) m.stock = Math.floor(m.stock);
+      m.cantCompra = enRango(m.cantCompra, MAXN) > 0 ? +m.cantCompra : 1;
+      if(m.precioCompra / m.cantCompra > MAXN) m.precioCompra = 0;
     });
     s.productos.forEach(function(p){
       if(!Array.isArray(p.receta)) p.receta = [];
       p.nombre = String(p.nombre == null ? '' : p.nombre).slice(0, MAXNOMBRE);
-      p.manoObra = tope(p.manoObra, MAXN); p.otros = tope(p.otros, MAXN); p.ganValor = tope(p.ganValor, MAXN);
-      p.receta.forEach(function(r){ r.cant = tope(r.cant, MAXN); });
-      p.stock = Math.floor(tope(p.stock, MAXP));   // pulseras terminadas
+      p.manoObra = enRango(p.manoObra, MAXN); p.otros = enRango(p.otros, MAXN); p.ganValor = enRango(p.ganValor, MAXN);
+      p.receta.forEach(function(r){
+        r.cant = enRango(r.cant, MAXQ);
+        var rm = byId(s.materiales, r.matId);
+        if(rm && entero(rm.unidad) && r.cant > 0) r.cant = Math.max(1, Math.round(r.cant));
+      });
+      p.stock = Math.floor(enRango(p.stock, MAXP));   // pulseras terminadas
       if(!fotoOk(p.foto)) delete p.foto;
     });
     // Los id van a atributos HTML: uno que no sea alfanumérico (estado manipulado) se reemplaza.
@@ -390,9 +400,13 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     return isNaN(v) ? 0 : v;
   }
   function num(s){ return Math.max(-MAXN, Math.min(MAXN, numRaw(s))); }
-  /* Topes: ningún precio ni cantidad pasa de 99.999.999, ni el stock de pulseras de 999.999. */
-  var MAXN = 99999999, MAXP = 999999, MAXNOMBRE = 60;
+  /* Topes: precios hasta 9.999.999, cantidades hasta 999.999 y stock de pulseras hasta 99.999. */
+  var MAXN = 9999999, MAXQ = 999999, MAXP = 99999, MAXNOMBRE = 60;
+  /* Las mostacillas se cuentan en enteros; el hilo (metros) y los dijes (peso en gramos) admiten decimales. */
+  function entero(unidad){ return unidad === 'un'; }
+  var MSG_ENTERO = 'Las mostacillas se cuentan por unidad: van en números enteros, sin decimales.';
   function tope(n, max){ n = +n; return isFinite(n) ? Math.max(0, Math.min(max, n)) : 0; }
+  function enRango(n, max){ n = +n; return isFinite(n) && n >= 0 && n <= max ? n : 0; }
   var toastTimer = null;
   function toast(text){
     var el = document.getElementById('toast'); el.textContent = text; el.hidden = false;
@@ -557,11 +571,11 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     return '<article class="card"><div class="mgrid">' +
       '<label class="f f-name">Nombre<span><input data-k="m" data-id="' + m.id + '" data-f="nombre" maxlength="60" value="' + esc(m.nombre) + '" placeholder="Ej: Hilo encerado negro"></span></label>' +
       '<label class="f">Tipo<select data-k="m" data-id="' + m.id + '" data-f="unidad">' + unitOptions(m.unidad) + '</select></label>' +
-      '<label class="f">Cantidad (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="stock" value="' + nv(m.stock) + '\"></label>' +
+      '<label class="f">' + (m.unidad === 'm' ? 'Metros' : m.unidad === 'g' ? 'Peso (gramos)' : 'Unidades') + '<input type="text" class="num" inputmode="' + (entero(m.unidad) ? 'numeric' : 'decimal') + '" data-k="m" data-id="' + m.id + '" data-f="stock" value="' + nv(m.stock) + '\"></label>' +
       '<label class="f">Precio por ' + (m.unidad === 'm' ? 'metro' : m.unidad === 'g' ? 'gramo' : 'unidad') + ' ($)<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="precioUn" value="' + nv(Math.round(unitCost(m) * 100) / 100) + '\"></label>' +
       '<div class="calc"><span>Valor del stock <span class="chip" data-out="mst:' + m.id + '" hidden></span></span><strong data-out="mval:' + m.id + '"></strong></div>' +
       '</div><details class="fold line"><summary>Anotar una compra</summary><div class="buy">' +
-      '<label class="f">Compré más (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-buy-n="' + m.id + '" value=""></label>' +
+      '<label class="f">Compré más (' + u.long + ')<input type="text" class="num" inputmode="' + (entero(m.unidad) ? 'numeric' : 'decimal') + '" data-buy-n="' + m.id + '" value=""></label>' +
       '<label class="f">Pagué en total ($, opcional: actualiza el precio)<input type="text" class="num" inputmode="decimal" data-buy-p="' + m.id + '" value=""></label>' +
       '<button class="btn" data-a="buy" data-id="' + m.id + '">Sumar al stock</button>' +
       '<p class="msg" data-out="mmsg:' + m.id + '" role="status" hidden></p></div></details>' +
@@ -601,7 +615,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
       var m = byId(S.materiales, r.matId);
       var d = 'data-k="i" data-id="' + p.id + '" data-i="' + i + '"';
       return '<div class="ing"><select aria-label="Material" ' + d + ' data-f="matId">' + matOptions(r.matId) + '</select>' +
-        '<div class="qty"><input type="text" class="num" inputmode="decimal" aria-label="Cantidad" ' + d + ' data-f="cant" value="' + nv(r.cant) + '\"><span class="u">' + (m ? (UN[m.unidad] || UN.un).abbr : '') + '</span></div>' +
+        '<div class="qty"><input type="text" class="num" inputmode="' + (m && entero(m.unidad) ? 'numeric' : 'decimal') + '" aria-label="Cantidad" ' + d + ' data-f="cant" value="' + nv(r.cant) + '\"><span class="u">' + (m ? (UN[m.unidad] || UN.un).abbr : '') + '</span></div>' +
         '<span class="isub" data-out="isub:' + p.id + ':' + i + '"></span>' +
         '<button class="icon" aria-label="Quitar material" data-a="del-i" data-id="' + p.id + '" data-i="' + i + '">×</button></div>';
     }).join('');
@@ -702,7 +716,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
       if(again) again.focus({preventScroll:true});
     }
   }
-  function put(key, text){ if(outs[key]) outs[key].textContent = text; }
+  function put(key, text){ var el = outs[key]; if(!el) return; el.textContent = text; if(el.tagName === 'STRONG') el.classList.toggle('largo', String(text).length > 13); }
   function refresh(){
     var total = 0, hechas = 0, valor = 0;
     S.materiales.forEach(function(m){
@@ -749,9 +763,14 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     var id = t.getAttribute('data-id');
     var v = t.value;
     if(t.classList.contains('num')){
-      var crudo = numRaw(t.value), max = (f === 'stock' && k === 'p') ? MAXP : MAXN;
+      var esCant = (k === 'm' && f === 'stock') || (k === 'i' && f === 'cant');
+      var crudo = numRaw(t.value), max = (f === 'stock' && k === 'p') ? MAXP : esCant ? MAXQ : MAXN;
       v = num(t.value); if(v < 0){ v = 0; t.value = 0; }
       if(crudo > max){ v = max; t.value = nv(max); toast('El máximo permitido es ' + qty(max) + '.'); }
+      if(esCant){
+        var mu = k === 'm' ? byId(S.materiales, id) : (function(){ var pq = byId(S.productos, id), rr = pq && pq.receta[+t.getAttribute('data-i')]; return rr && byId(S.materiales, rr.matId); })();
+        if(mu && entero(mu.unidad) && v !== Math.floor(v)){ v = Math.floor(v); t.value = nv(v); toast(MSG_ENTERO); }
+      }
     }
     if(f === 'stock' && k === 'p') v = Math.floor(v);
     // Datos obligatorios: mientras el campo esté mal no se guarda; al salir vuelve el valor anterior.
@@ -768,9 +787,15 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
       var m = byId(S.materiales, id); if(!m) return;
       // El precio se carga por metro, unidad o gramo.
       if(f === 'precioUn'){ m.precioCompra = v; m.cantCompra = 1; } else m[f] = v;
+      if(f === 'unidad' && entero(v)){
+        // Al pasar a mostacilla, las cantidades quedan en enteros.
+        m.stock = Math.floor(+m.stock || 0);
+        S.productos.forEach(function(px){ px.receta.forEach(function(rx){ if(rx.matId === m.id && rx.cant > 0) rx.cant = Math.max(1, Math.round(rx.cant)); }); });
+      }
     }
     else if(k === 'p'){ var p = byId(S.productos, id); if(!p) return; p[f] = v; }
-    else if(k === 'i'){ var q = byId(S.productos, id); if(!q) return; var r = q.receta[+t.getAttribute('data-i')]; if(!r) return; r[f] = v; }
+    else if(k === 'i'){ var q = byId(S.productos, id); if(!q) return; var r = q.receta[+t.getAttribute('data-i')]; if(!r) return; r[f] = v;
+      if(f === 'matId'){ var nm = byId(S.materiales, v); if(nm && entero(nm.unidad) && r.cant > 0) r.cant = Math.max(1, Math.round(r.cant)); } }
     else if(k === 'c'){ S.config[f] = (f === 'redondeo' || f === 'margenDefault') ? (+v || 0) : v; }
     if(f === 'unidad' || f === 'matId' || f === 'ganTipo'){ render(); } else { refresh(); }
     save();
@@ -791,6 +816,8 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     if(!nombre) return {ok:false, campo:'nombre', text:'Falta el nombre del material.'};
     if(!UN[unidad]) return {ok:false, campo:'unidad', text:'Elegí el tipo: hilo, mostacilla o dije.'};
     if(!(cant > 0)) return {ok:false, campo:'n', text:'La cantidad tiene que ser mayor que cero.'};
+    if(entero(unidad) && cant !== Math.floor(cant)) return {ok:false, campo:'n', text:MSG_ENTERO};
+    if(cant > MAXQ) return {ok:false, campo:'n', text:'La cantidad no puede pasar de ' + qty(MAXQ) + '.'};
     if(!(precio > 0)) return {ok:false, campo:'pago', text:'El precio tiene que ser mayor que cero.'};
     var id = uid();
     S.materiales.push({id:id, nombre:nombre, unidad:unidad, stock:cant, precioCompra:precio, cantCompra:1});
@@ -808,14 +835,22 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     if(adding === 'm') return '<form class="card newf" data-new="m" novalidate><h3>Nuevo material</h3><div class="mgrid">' +
       '<label class="f f-name">Nombre<span><input name="nombre" maxlength="' + MAXNOMBRE + '" placeholder="Ej: Hilo encerado negro"></span></label>' +
       '<label class="f">Tipo<select name="unidad"><option value="">Elegí el tipo</option>' + unitOptions('') + '</select></label>' +
-      '<label class="f">Cantidad<input type="text" class="num" inputmode="decimal" name="n" maxlength="12"></label>' +
-      '<label class="f">Precio por metro, unidad o gramo ($)<input type="text" class="num" inputmode="decimal" name="pago" maxlength="12"></label></div>' +
+      '<label class="f"><span data-lbl="n">Cantidad</span><input type="text" class="num" inputmode="decimal" name="n" maxlength="9"></label>' +
+      '<label class="f"><span data-lbl="pago">Precio ($)</span><input type="text" class="num" inputmode="decimal" name="pago" maxlength="10"></label></div>' +
       fin + 'Guardar material</button></div></form>';
     if(adding === 'p') return '<form class="card newf" data-new="p" novalidate><h3>Nueva pulsera</h3>' +
       '<label class="f">Nombre<input name="nombre" maxlength="' + MAXNOMBRE + '" placeholder="Ej: Pulsera celeste y blanca"></label>' +
       fin + 'Crear pulsera</button></div></form>';
     return '';
   }
+  /* Según el tipo: hilo en metros, mostacillas en unidades, dijes por peso. */
+  var ROTULO = {'': ['Cantidad', 'Precio ($)'], m: ['Metros de hilo', 'Precio por metro ($)'], un: ['Unidades (sin decimales)', 'Precio por unidad ($)'], g: ['Peso en gramos', 'Precio por gramo ($)']};
+  app.addEventListener('change', function(e){
+    var t = e.target; if(t.name !== 'unidad' || !t.form || !t.form.hasAttribute('data-new')) return;
+    var r = ROTULO[t.value] || ROTULO[''];
+    t.form.querySelector('[data-lbl="n"]').textContent = r[0];
+    t.form.querySelector('[data-lbl="pago"]').textContent = r[1];
+  });
   app.addEventListener('submit', function(e){
     var fm = e.target, kind = fm.getAttribute('data-new'); if(!kind) return;
     e.preventDefault(); if(!loaded) return;
@@ -980,7 +1015,8 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
   }
   function doBuy(m, cant, pago){
     if(!(cant > 0)) return {ok:false, text:'Ponga cuánto compraste.'};
-    if((+m.stock || 0) + cant > MAXN) return {ok:false, text:'La cantidad no puede pasar de ' + qty(MAXN) + '.'};
+    if(entero(m.unidad) && cant !== Math.floor(cant)) return {ok:false, text:MSG_ENTERO};
+    if((+m.stock || 0) + cant > MAXQ) return {ok:false, text:'La cantidad no puede pasar de ' + qty(MAXQ) + '.'};
     m.stock = Math.round(((+m.stock || 0) + cant) * 1e6) / 1e6;
     if(pago > 0){ m.precioCompra = pago; m.cantCompra = cant; }
     return {ok:true, text:'Listo. Ahora tenés ' + qty(m.stock) + ' ' + (UN[m.unidad] || UN.un).abbr + ' de ' + nombreM(m) + (pago > 0 ? ' y actualicé su costo.' : '.')};
@@ -998,16 +1034,12 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
   var gBtn = document.getElementById('g-btn'), gPanel = document.getElementById('g-panel');
   var gOpen = false, gTask = null, gPre = '', gMsg = null;
   function gIcon(){
-    var h = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="30" r="19" fill="none" stroke="var(--line)" stroke-width="1.5"/>';
+    // Solo la pulsera: un aro de cuentas de colores.
+    var h = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="var(--line)" stroke-width="1.5"/>';
     for(var i = 0; i < 12; i++){
       var a = (i / 12) * 2 * Math.PI - Math.PI / 2;
-      h += '<circle cx="' + (32 + 19 * Math.cos(a)).toFixed(1) + '" cy="' + (30 + 19 * Math.sin(a)).toFixed(1) + '" r="4.3" fill="var(--b' + (i % 4 + 1) + ')"/>';
+      h += '<circle cx="' + (32 + 22 * Math.cos(a)).toFixed(1) + '" cy="' + (32 + 22 * Math.sin(a)).toFixed(1) + '" r="5" fill="var(--b' + (i % 4 + 1) + ')"/>';
     }
-    // Dije: una golondrina (cuerpo, alas abiertas y cola en horquilla) colgando de la pulsera.
-    h += '<g class="charm"><line x1="32" y1="50" x2="32" y2="54" stroke="var(--muted)" stroke-width="1.2"/>' +
-      '<path fill="var(--fg)" d="M32 54 C35 54 43 55 47 51 C45 57 39 59 35 59 L37 64 L32 61 L27 64 L29 59 C25 59 19 57 17 51 C21 55 29 54 32 54 Z"/></g>';
-    h += '<circle cx="27" cy="28" r="2" fill="var(--fg)"/><circle cx="37" cy="28" r="2" fill="var(--fg)"/>' +
-      '<path d="M27 34 Q32 38 37 34" fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linecap="round"/>';
     return h + '</svg>';
   }
   function avisos(){
@@ -1035,7 +1067,10 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
   }
   function gBadge(){
     var n = avisos().length;
-    gBtn.innerHTML = gIcon() + (n ? '<span class="gcount" aria-hidden="true">' + n + '</span>' : '');
+    if(gBtn.getAttribute('data-n') !== String(n)){   // solo se redibuja si cambió, para no cortar el latido
+      gBtn.setAttribute('data-n', n);
+      gBtn.innerHTML = gIcon() + (n ? '<span class="gcount" aria-hidden="true">' + n + '</span>' : '');
+    }
     gBtn.setAttribute('aria-label', 'Golondrina, tu asistente' + (n ? ': ' + n + (n === 1 ? ' aviso' : ' avisos') : ''));
     if(gOpen && !gTask && !gPanel.contains(document.activeElement)) gRender();
   }
