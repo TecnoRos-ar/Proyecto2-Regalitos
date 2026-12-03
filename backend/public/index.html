@@ -283,6 +283,23 @@ details.fold[open] > summary{margin-bottom:10px}
 details.fold.line{border-top:1px solid var(--line); padding-top:8px; margin-top:4px}
 details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:0}
 .srow .linkbtn{flex:none}
+
+/* Alta con datos obligatorios, campos inválidos y aviso flotante */
+.newf h3{font:700 17px var(--f-display)}
+.newf .row{display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap}
+input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn); box-shadow:0 0 0 2px var(--warn-soft)}
+#toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(24px + env(safe-area-inset-bottom, 0px)); z-index:40; max-width:min(92vw, 460px);
+  background:var(--fg); color:var(--bg); padding:10px 16px; border-radius:10px; font-size:14px; box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
+.stat{min-width:0} .stat strong{max-width:100%}
+@media (max-width:640px){
+  #toast{bottom:calc(88px + env(safe-area-inset-bottom, 0px))}
+  /* Stock en celular: foto y nombre arriba; cantidad y Borrar abajo */
+  .srow{display:grid; grid-template-columns:52px minmax(0,1fr) auto; align-items:center; gap:12px 14px}
+  .srow .sname{grid-column:2 / -1}
+  .srow .sqty{grid-column:1 / 3; margin-left:0}
+  .srow .sqty input{width:112px}
+  .srow .linkbtn{grid-column:3; justify-self:end}
+}
 </style>
 
 <div class="wrap">
@@ -304,6 +321,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
 </div>
 <button id="g-btn" type="button" aria-expanded="false" aria-controls="g-panel"></button>
 <aside id="g-panel" aria-label="Golondrina, tu asistente" hidden></aside>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 (function(){
@@ -313,7 +331,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
   var UN = {m:{abbr:'m', long:'metros'}, un:{abbr:'un', long:'unidades'}, g:{abbr:'g', long:'gramos'}};
 
   var S = blank();
-  var loaded = false, tab = 'pulseras', outs = {}, pendingFocus = null;
+  var loaded = false, tab = 'pulseras', outs = {}, pendingFocus = null, adding = null;
 
   function blank(){ return {materiales:[], productos:[], config:{redondeo:50, redondeoDir:'arriba', margenDefault:100}, ejemplo:false}; }
   function normalize(raw){
@@ -324,9 +342,25 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       if(raw.config){ s.config.redondeo = (+raw.config.redondeo || 0) > 0 ? 50 : 0; s.config.redondeoDir = raw.config.redondeoDir === 'abajo' ? 'abajo' : 'arriba'; s.config.margenDefault = isFinite(+raw.config.margenDefault) ? +raw.config.margenDefault : 100; }
       s.ejemplo = !!raw.ejemplo;
     }
+    // Registros vacíos que quedaron de antes (sin nombre ni datos y sin uso): se descartan.
+    s.materiales = s.materiales.filter(function(m){
+      var usado = s.productos.some(function(p){ return Array.isArray(p.receta) && p.receta.some(function(r){ return r.matId === m.id; }); });
+      return usado || String(m.nombre || '').trim() || +m.stock > 0 || +m.precioCompra > 0;
+    });
+    s.productos = s.productos.filter(function(p){
+      return String(p.nombre || '').trim() || (Array.isArray(p.receta) && p.receta.length) || +p.stock > 0 || p.foto;
+    });
+    s.materiales.forEach(function(m){
+      m.nombre = String(m.nombre == null ? '' : m.nombre).slice(0, MAXNOMBRE);
+      m.stock = tope(m.stock, MAXN); m.precioCompra = tope(m.precioCompra, MAXN);
+      m.cantCompra = +m.cantCompra > 0 ? tope(m.cantCompra, MAXN) : 1;
+    });
     s.productos.forEach(function(p){
       if(!Array.isArray(p.receta)) p.receta = [];
-      p.stock = Math.max(0, Math.floor(+p.stock || 0));   // pulseras terminadas
+      p.nombre = String(p.nombre == null ? '' : p.nombre).slice(0, MAXNOMBRE);
+      p.manoObra = tope(p.manoObra, MAXN); p.otros = tope(p.otros, MAXN); p.ganValor = tope(p.ganValor, MAXN);
+      p.receta.forEach(function(r){ r.cant = tope(r.cant, MAXN); });
+      p.stock = Math.floor(tope(p.stock, MAXP));   // pulseras terminadas
       if(!fotoOk(p.foto)) delete p.foto;
     });
     // Los id van a atributos HTML: uno que no sea alfanumérico (estado manipulado) se reemplaza.
@@ -352,16 +386,25 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
   function money(n){ n = +n || 0; return Math.abs(n) >= 1000 ? nf0.format(n) : nf2.format(n); }
   function qty(n){ return nq.format(+n || 0); }
   /* Los campos numéricos son de texto: aceptan coma o punto decimal en cualquier navegador. */
-  function num(s){
+  function numRaw(s){
     s = String(s == null ? '' : s).replace(/\s/g, '');
     if(s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
     var v = parseFloat(s);
-    return isFinite(v) ? v : 0;
+    return isNaN(v) ? 0 : v;
+  }
+  function num(s){ return Math.max(-MAXN, Math.min(MAXN, numRaw(s))); }
+  /* Topes: ningún precio ni cantidad pasa de 99.999.999, ni el stock de pulseras de 999.999. */
+  var MAXN = 99999999, MAXP = 999999, MAXNOMBRE = 60;
+  function tope(n, max){ n = +n; return isFinite(n) ? Math.max(0, Math.min(max, n)) : 0; }
+  var toastTimer = null;
+  function toast(text){
+    var el = document.getElementById('toast'); el.textContent = text; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.hidden = true; }, 3500);
   }
   function nv(n){ return String(+n || 0).replace('.', ','); }
 
   /* ---------- cálculos ---------- */
-  function unitCost(m){ return (+m.cantCompra > 0) ? (+m.precioCompra || 0) / +m.cantCompra : 0; }
+  function unitCost(m){ return (+m.cantCompra > 0) ? tope((+m.precioCompra || 0) / +m.cantCompra, MAXN) : 0; }
   /* Suma por material: el mismo material puede estar en más de una fila de la receta. */
   function needs(p){
     var list = [];
@@ -515,7 +558,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
   function matCard(m){
     var u = UN[m.unidad] || UN.un;
     return '<article class="card"><div class="mgrid">' +
-      '<label class="f f-name">Nombre<span><input data-k="m" data-id="' + m.id + '" data-f="nombre" value="' + esc(m.nombre) + '" placeholder="Ej: Hilo encerado negro"></span></label>' +
+      '<label class="f f-name">Nombre<span><input data-k="m" data-id="' + m.id + '" data-f="nombre" maxlength="60" value="' + esc(m.nombre) + '" placeholder="Ej: Hilo encerado negro"></span></label>' +
       '<label class="f">Tipo<select data-k="m" data-id="' + m.id + '" data-f="unidad">' + unitOptions(m.unidad) + '</select></label>' +
       '<label class="f">Cantidad (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="stock" value="' + nv(m.stock) + '\"></label>' +
       '<label class="f">Precio por ' + (m.unidad === 'm' ? 'metro' : m.unidad === 'g' ? 'gramo' : 'unidad') + ' ($)<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="precioUn" value="' + nv(Math.round(unitCost(m) * 100) / 100) + '\"></label>' +
@@ -531,7 +574,9 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá hilo por metro, mostacillas por unidad y dijes por gramo: la cantidad que tenés y el precio.</p></div>' +
       '<button class="btn primary" data-a="add-m">+ Nuevo material</button></div>';
     h += '<div class="stat"><span>Valor total del stock</span><strong data-out="msum"></strong><span class="muted">' + S.materiales.length + (S.materiales.length === 1 ? ' material' : ' materiales') + '</span></div>';
-    if(!S.materiales.length){
+    h += adding === 'm' ? newForm() : '';
+    if(!S.materiales.length && adding === 'm'){ /* solo el formulario */ }
+    else if(!S.materiales.length){
       h += '<div class="empty"><p>Todavía no cargaste materia prima. Empezá con el hilo, las mostacillas y los dijes.</p><button class="btn primary" data-a="add-m">+ Agregar el primero</button></div>';
     } else {
       h += S.materiales.map(matCard).join('');
@@ -565,7 +610,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     }).join('');
     var dd = 'data-k="p" data-id="' + p.id + '"';
     return '<article class="card">' +
-      '<div class="phead">' + fotoBox(p) + '<input aria-label="Nombre de la pulsera" ' + dd + ' data-f="nombre" value="' + esc(p.nombre) + '" placeholder="Nombre de la pulsera"></div>' +
+      '<div class="phead">' + fotoBox(p) + '<input aria-label="Nombre de la pulsera" ' + dd + ' data-f="nombre" maxlength="60" value="' + esc(p.nombre) + '" placeholder="Nombre de la pulsera"></div>' +
       '<div class="cols">' +
         '<section class="recipe"><h3>Materiales de una pulsera</h3>' + rows +
           '<div><button class="btn" data-a="add-i" data-id="' + p.id + '"' + (S.materiales.length ? '' : ' disabled') + '>+ Agregar material</button>' +
@@ -595,7 +640,9 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       [['arriba','Hacia arriba, de a $50'],['abajo','Hacia abajo, de a $50'],['no','Sin redondear']].map(function(o){
         return '<option value="' + o[0] + '"' + ((!(+S.config.redondeo > 0) ? 'no' : S.config.redondeoDir === 'abajo' ? 'abajo' : 'arriba') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
       }).join('') + '</select></label></div></details>';
-    if(!S.productos.length){
+    h += adding === 'p' ? newForm() : '';
+    if(!S.productos.length && adding === 'p'){ /* solo el formulario */ }
+    else if(!S.productos.length){
       h += '<div class="empty"><p>Todavía no armaste ninguna pulsera.</p><button class="btn primary" data-a="add-p">+ Crear la primera</button></div>';
     } else {
       h += S.productos.map(prodCard).join('');
@@ -704,8 +751,18 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     if(!f || !k || !loaded) return;
     var id = t.getAttribute('data-id');
     var v = t.value;
-    if(t.classList.contains('num')){ v = num(t.value); if(v < 0){ v = 0; t.value = 0; } }
+    if(t.classList.contains('num')){
+      var crudo = numRaw(t.value), max = (f === 'stock' && k === 'p') ? MAXP : MAXN;
+      v = num(t.value); if(v < 0){ v = 0; t.value = 0; }
+      if(crudo > max){ v = max; t.value = nv(max); toast('El máximo permitido es ' + qty(max) + '.'); }
+    }
     if(f === 'stock' && k === 'p') v = Math.floor(v);
+    // Datos obligatorios: mientras el campo esté mal no se guarda; al salir vuelve el valor anterior.
+    if((k === 'm' || k === 'p') && (f === 'nombre' || f === 'precioUn')){
+      var falta = f === 'nombre' ? !String(v).trim() : !(v > 0);
+      if(falta){ t.setAttribute('aria-invalid', 'true'); return; }
+      t.removeAttribute('aria-invalid');
+    }
     if(k === 'c' && f === 'redondeoModo'){
       S.config.redondeo = v === 'no' ? 0 : 50; S.config.redondeoDir = v === 'abajo' ? 'abajo' : 'arriba';
       refresh(); save(); return;
@@ -720,6 +777,61 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     else if(k === 'c'){ S.config[f] = (f === 'redondeo' || f === 'margenDefault') ? (+v || 0) : v; }
     if(f === 'unidad' || f === 'matId' || f === 'ganTipo'){ render(); } else { refresh(); }
     save();
+  });
+
+  app.addEventListener('focusout', function(e){
+    var t = e.target; if(!t.getAttribute || t.getAttribute('aria-invalid') !== 'true') return;
+    var f = t.getAttribute('data-f'), k = t.getAttribute('data-k'), id = t.getAttribute('data-id');
+    var it = byId(k === 'm' ? S.materiales : S.productos, id); if(!it) return;
+    if(f === 'nombre'){ if(!it.nombre) return; t.value = it.nombre; toast('El nombre no puede quedar vacío.'); }
+    else { var cu = unitCost(it); if(!(cu > 0)) return; t.value = nv(Math.round(cu * 100) / 100); toast('El precio tiene que ser mayor que cero.'); }
+    t.removeAttribute('aria-invalid');
+  });
+
+  /* ---------- alta de materiales y pulseras: solo con los datos completos ---------- */
+  function crearMaterial(nombre, unidad, cant, precio){
+    nombre = String(nombre || '').trim().slice(0, MAXNOMBRE);
+    if(!nombre) return {ok:false, campo:'nombre', text:'Falta el nombre del material.'};
+    if(!UN[unidad]) return {ok:false, campo:'unidad', text:'Elegí el tipo: hilo, mostacilla o dije.'};
+    if(!(cant > 0)) return {ok:false, campo:'n', text:'La cantidad tiene que ser mayor que cero.'};
+    if(!(precio > 0)) return {ok:false, campo:'pago', text:'El precio tiene que ser mayor que cero.'};
+    var id = uid();
+    S.materiales.push({id:id, nombre:nombre, unidad:unidad, stock:cant, precioCompra:precio, cantCompra:1});
+    return {ok:true, id:id, text:'Listo, cargué el material.'};
+  }
+  function crearPulsera(nombre, manoObra, otros){
+    nombre = String(nombre || '').trim().slice(0, MAXNOMBRE);
+    if(!nombre) return {ok:false, campo:'nombre', text:'Falta el nombre de la pulsera.'};
+    var id = uid();
+    S.productos.push({id:id, nombre:nombre, receta:[], manoObra:Math.max(0, manoObra || 0), otros:Math.max(0, otros || 0), ganTipo:'pct', ganValor:+S.config.margenDefault || 0, stock:0});
+    return {ok:true, id:id, text:'Listo, la creé. Ahora agregale los materiales de la receta.'};
+  }
+  function newForm(){
+    var fin = '<p class="msg warn" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-a="cancel-new">Cancelar</button><button type="submit" class="btn primary">';
+    if(adding === 'm') return '<form class="card newf" data-new="m" novalidate><h3>Nuevo material</h3><div class="mgrid">' +
+      '<label class="f f-name">Nombre<span><input name="nombre" maxlength="' + MAXNOMBRE + '" placeholder="Ej: Hilo encerado negro"></span></label>' +
+      '<label class="f">Tipo<select name="unidad"><option value="">Elegí el tipo</option>' + unitOptions('') + '</select></label>' +
+      '<label class="f">Cantidad<input type="text" class="num" inputmode="decimal" name="n" maxlength="12"></label>' +
+      '<label class="f">Precio por metro, unidad o gramo ($)<input type="text" class="num" inputmode="decimal" name="pago" maxlength="12"></label></div>' +
+      fin + 'Guardar material</button></div></form>';
+    if(adding === 'p') return '<form class="card newf" data-new="p" novalidate><h3>Nueva pulsera</h3>' +
+      '<label class="f">Nombre<input name="nombre" maxlength="' + MAXNOMBRE + '" placeholder="Ej: Pulsera celeste y blanca"></label>' +
+      fin + 'Crear pulsera</button></div></form>';
+    return '';
+  }
+  app.addEventListener('submit', function(e){
+    var fm = e.target, kind = fm.getAttribute('data-new'); if(!kind) return;
+    e.preventDefault(); if(!loaded) return;
+    var el = fm.elements, res = kind === 'm' ? crearMaterial(el.nombre.value, el.unidad.value, num(el.n.value), num(el.pago.value)) : crearPulsera(el.nombre.value);
+    Array.prototype.forEach.call(el, function(x){ if(x.removeAttribute) x.removeAttribute('aria-invalid'); });
+    if(!res.ok){
+      var m = fm.querySelector('.msg'); m.hidden = false; m.textContent = res.text;
+      if(el[res.campo]){ el[res.campo].setAttribute('aria-invalid', 'true'); el[res.campo].focus(); }
+      return;
+    }
+    adding = null;
+    pendingFocus = kind === 'm' ? '.bar [data-a="add-m"]' : (S.materiales.length ? '[data-a="add-i"][data-id="' + res.id + '"]' : '.bar [data-a="add-p"]');
+    save(); render();
   });
 
   /* ---------- foto de la pulsera ---------- */
@@ -784,10 +896,11 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
   app.addEventListener('click', function(e){
     var b = e.target.closest('[data-a]'); if(!b || !loaded) return;
     var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
-    if(a === 'add-m'){
-      var nid = uid();
-      S.materiales.push({id:nid, nombre:'', unidad:'un', stock:0, precioCompra:0, cantCompra:1});
-      pendingFocus = '[data-id="' + nid + '"][data-f="nombre"]'; save(); render();
+    if(a === 'add-m' || a === 'add-p'){
+      // No se crea nada todavía: se abre el formulario y recién se guarda con los datos completos.
+      adding = a === 'add-m' ? 'm' : 'p'; pendingFocus = '.newf [name="nombre"]'; render();
+    } else if(a === 'cancel-new'){
+      pendingFocus = adding === 'm' ? '.bar [data-a="add-m"]' : '.bar [data-a="add-p"]'; adding = null; render();
     } else if(a === 'del-m'){
       var usos = S.productos.filter(function(p){ return p.receta.some(function(r){ return r.matId === id; }); }).length;
       confirmTwice(b, 'm' + id, usos ? 'Se usa en ' + usos + (usos === 1 ? ' pulsera' : ' pulseras') + '. Tocá otra vez para borrar' : '', function(){
@@ -795,10 +908,6 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
         S.productos.forEach(function(p){ p.receta = p.receta.filter(function(r){ return r.matId !== id; }); });
         save(); render();
       });
-    } else if(a === 'add-p'){
-      var pid = uid();
-      S.productos.push({id:pid, nombre:'', receta:[], manoObra:0, otros:0, ganTipo:'pct', ganValor:+S.config.margenDefault || 0, stock:0});
-      pendingFocus = '[data-id="' + pid + '"][data-f="nombre"]'; save(); render();
     } else if(a === 'del-p'){
       confirmTwice(b, 'p' + id, '', function(){
         S.productos = S.productos.filter(function(p){ return p.id !== id; });
@@ -831,7 +940,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       delete pf.foto; save(); render();
     } else if(a === 'st-inc' || a === 'st-dec'){
       var ps = byId(S.productos, id); if(!ps) return;
-      ps.stock = Math.max(0, (+ps.stock || 0) + (a === 'st-inc' ? 1 : -1));
+      ps.stock = Math.min(MAXP, Math.max(0, (+ps.stock || 0) + (a === 'st-inc' ? 1 : -1)));
       var box = app.querySelector('[data-k="p"][data-id="' + id + '"][data-f="stock"]'); if(box) box.value = nv(ps.stock);
       save(); refresh();
     } else if(a === 'st-del'){
@@ -859,6 +968,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       if((+m.stock || 0) < need - 1e-9) faltan.push(nombreM(m) + ': te faltan ' + qty(need - (+m.stock || 0)) + ' ' + (UN[m.unidad] || UN.un).abbr);
     });
     if(faltan.length) return {ok:false, text:'No alcanza el stock. ' + faltan.join(' · ')};
+    if((+p.stock || 0) + n > MAXP) return {ok:false, text:'El stock de una pulsera no puede pasar de ' + qty(MAXP) + '.'};
     uso.forEach(function(u){
       u.m.stock = Math.round(((+u.m.stock || 0) - u.cant * n) * 1e6) / 1e6;
     });
@@ -873,6 +983,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
   }
   function doBuy(m, cant, pago){
     if(!(cant > 0)) return {ok:false, text:'Ponga cuánto compraste.'};
+    if((+m.stock || 0) + cant > MAXN) return {ok:false, text:'La cantidad no puede pasar de ' + qty(MAXN) + '.'};
     m.stock = Math.round(((+m.stock || 0) + cant) * 1e6) / 1e6;
     if(pago > 0){ m.precioCompra = pago; m.cantCompra = cant; }
     return {ok:true, text:'Listo. Ahora tenés ' + qty(m.stock) + ' ' + (UN[m.unidad] || UN.un).abbr + ' de ' + nombreM(m) + (pago > 0 ? ' y actualicé su costo.' : '.')};
@@ -1026,14 +1137,12 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       var m = byId(S.materiales, val('id'));
       res = !m ? {ok:false, text:'Elegí un material.'} : doBuy(m, num(val('n')), num(val('pago')));
     } else if(kind === 'nueva-p'){
-      var pid = uid();
-      S.productos.push({id:pid, nombre:val('nombre').trim(), receta:[], manoObra:Math.max(0, num(val('manoObra'))), otros:Math.max(0, num(val('otros'))), ganTipo:'pct', ganValor:+S.config.margenDefault || 0, stock:0});
-      res = {ok:true, text:'Listo, la creé. Ahora agregale los materiales de la receta.'};
+      res = crearPulsera(val('nombre'), num(val('manoObra')), num(val('otros')));
+      var pid = res.id;
       after = function(){ go('pulseras', S.materiales.length ? '[data-a="add-i"][data-id="' + pid + '"]' : '[data-k="p"][data-id="' + pid + '"][data-f="nombre"]'); };
     } else if(kind === 'nuevo-m'){
-      var mid = uid(), cant = num(val('n')), pago = num(val('pago'));
-      S.materiales.push({id:mid, nombre:val('nombre').trim(), unidad:UN[val('unidad')] ? val('unidad') : 'un', stock:Math.max(0, cant), precioCompra:Math.max(0, pago), cantCompra:1});
-      res = {ok:true, text:'Listo, cargué el material.'};
+      res = crearMaterial(val('nombre'), val('unidad'), num(val('n')), num(val('pago')));
+      var mid = res.id;
       after = function(){ go('materia-prima', '[data-k="m"][data-id="' + mid + '"][data-f="nombre"]'); };
     }
     gMsg = res;
@@ -1043,7 +1152,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
   });
 
   function tabFromHash(){ var h = location.hash; return h === '#pulseras' ? 'pulseras' : h === '#stock' ? 'stock' : 'materia-prima'; }
-  function route(){ tab = tabFromHash(); render(); }
+  function route(){ tab = tabFromHash(); adding = null; render(); }
   window.addEventListener('hashchange', route);
   tab = tabFromHash();
   gBadge();
@@ -1069,13 +1178,13 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     const right = document.querySelector('.right');
     if (right) {
       const box = document.createElement('div');
-      box.style.cssText = 'display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)';
+      box.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--muted);min-width:0;max-width:100%';
       const mail = box.appendChild(document.createElement('a'));
       // Abre Gmail en una pestaña nueva del navegador, con el correo ya puesto como destinatario.
       mail.href = 'https://mail.google.com/mail/?view=cm&fs=1&to=msgsolucionesdigitales%40gmail.com';
       mail.target = '_blank'; mail.rel = 'noopener'; mail.title = 'Escribir un correo (se abre en una pestaña nueva)';
       mail.textContent = 'msgsolucionesdigitales@gmail.com';
-      mail.style.cssText = 'color:inherit';
+      mail.style.cssText = 'color:inherit;overflow-wrap:anywhere';
       const btn = document.createElement('button');
       btn.className = 'btn'; btn.textContent = 'Salir';
       btn.style.cssText = 'padding:7px 14px;font-size:13px';
