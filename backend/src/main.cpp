@@ -20,6 +20,7 @@ void register_auth_routes(crow::SimpleApp&, ConnectionPool&);
 void register_admin_routes(crow::SimpleApp&, ConnectionPool&);
 void register_state_routes(crow::SimpleApp&, ConnectionPool&);
 void register_password_routes(crow::SimpleApp&, ConnectionPool&);
+void register_photo_routes(crow::SimpleApp&, ConnectionPool&);
 
 // ---------- helpers ----------
 static crow::response serve_file(const std::string& rel_path,
@@ -138,6 +139,7 @@ int main() {
         register_production_routes(app, pool);
         register_state_routes     (app, pool);
         register_password_routes  (app, pool);
+        register_photo_routes     (app, pool);
 
         auto port = std::stoi(env("PORT", "8080"));
         CROW_LOG_INFO << "regalitos-backend escuchando en :" << port;

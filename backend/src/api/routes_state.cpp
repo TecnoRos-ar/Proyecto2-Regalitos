@@ -5,8 +5,6 @@
 #include "db/pool.hpp"
 #include "auth/middleware.hpp"
 #include "auth/user_repo.hpp"
-#include <algorithm>
-#include <set>
 
 using njson = nlohmann::json;
 using namespace crow;
@@ -14,21 +12,6 @@ using namespace crow;
 static constexpr std::size_t MAX_STATE_BYTES = 2 * 1024 * 1024;
 static constexpr int HISTORY_KEEP = 500;
 
-// Cuántos elementos de `before` no están en `after`. Los que no tienen id string
-// (REG-HAL-54) no se pueden seguir uno a uno: se compara la cantidad.
-static int missing_ids(const njson& before, const njson& after) {
-    auto has_id = [](const njson& x) { return x.is_object() && x.contains("id") && x["id"].is_string(); };
-    std::set<std::string> now;
-    int sin_id_ahora = 0;
-    for (auto& x : after) { if (has_id(x)) now.insert(x["id"].get<std::string>()); else ++sin_id_ahora; }
-    int n = 0, sin_id_antes = 0;
-    if (!before.is_array()) return 0;
-    for (auto& x : before) {
-        if (!has_id(x)) ++sin_id_antes;
-        else if (!now.count(x["id"].get<std::string>())) ++n;
-    }
-    return n + std::max(0, sin_id_antes - sin_id_ahora);
-}
 static void snapshot(pqxx::work& tx, const std::string& value, const std::string& user,
                      const std::string& reason) {
     db::exec(tx, "INSERT INTO state_history (value, saved_by, reason) VALUES ($1::jsonb, $2, $3)",
@@ -76,16 +59,6 @@ void register_state_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         pqxx::work tx{*conn};
         auto cur = tx.exec("SELECT value::text FROM config WHERE key = 'app_state' FOR UPDATE");
         if (!cur.empty()) {
-            auto old = njson::parse(cur[0][0].as<std::string>(), nullptr, false);
-            // REG-HAL-43: solo un admin puede borrar materiales o productos.
-            if (me->role != "admin" && !old.is_discarded() && old.is_object()) {
-                for (auto key : {"materiales", "productos"}) {
-                    auto removed = missing_ids(old.value(key, njson::array()), body[key]);
-                    if (removed > 0)
-                        return crow::response{403,
-                            R"({"error":"solo un administrador puede borrar materiales o productos"})"};
-                }
-            }
             if (cur[0][0].as<std::string>() != "null")
                 snapshot(tx, cur[0][0].as<std::string>(), me->id, "save");
         }

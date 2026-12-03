@@ -84,13 +84,13 @@ async function api(method, path, body, cookie) {
   paso('Tras reintentar, el material nuevo quedó guardado', estado.materiales.length === 2, JSON.stringify(estado.materiales));
   await page.unroute('**/api/state');
 
-  // 6) Employee intenta borrar: el servidor lo rechaza y la pantalla vuelve a lo guardado
+  // 6) Employee borra un material: queda guardado
   const borrar = page.locator('[data-a="del-m"]').first();
   await borrar.click();
   await borrar.click(); // confirmación: segundo toque
-  const rechazo = await page.waitForFunction(() => document.getElementById('status').textContent.includes('No se guardó'), null, { timeout: 8000 }).then(() => true, () => false);
+  await page.waitForFunction(() => document.getElementById('status').textContent.trim() === 'Guardado', null, { timeout: 8000 }).catch(() => {});
   const despues = (await api('GET', '/api/state', null, ADM)).json.data;
-  paso('Employee no puede borrar: aviso en pantalla y datos intactos', rechazo && despues.materiales.length === 2,
+  paso('Employee puede borrar: el material ya no está', despues.materiales.length === 1,
        (await page.textContent('#status')) + ' / ' + despues.materiales.length);
 
   // 7) Cambio de contraseña desde la pantalla
