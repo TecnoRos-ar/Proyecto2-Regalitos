@@ -46,6 +46,18 @@ button:disabled{opacity:.6;cursor:not-allowed}
   <div class="err" id="err" role="alert"></div>
   <p class="links"><a href="/">Volver a la app</a></p>
 </form>
+
+<form class="card" id="fc" style="margin-top:18px">
+  <h1>Código de recuperación</h1>
+  <p class="sub">Si olvidás la contraseña, con tu código elegís una nueva sin ayuda. Si lo perdiste o alguien lo vio,
+    generá uno nuevo (el anterior deja de servir).</p>
+  <label for="cur_c">Contraseña actual</label>
+  <input type="password" id="cur_c" autocomplete="current-password" required>
+  <button type="submit" id="bc">Generar código nuevo</button>
+  <code id="newcode" style="display:none;font:600 20px/1.4 ui-monospace,monospace;letter-spacing:2px;text-align:center;margin-top:14px;user-select:all"></code>
+  <p class="ok hidden" id="done_c">Guardalo: lo mostramos una sola vez.</p>
+  <div class="err" id="err_c" role="alert"></div>
+</form>
 <script>
 const $ = id => document.getElementById(id);
 fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => {
@@ -69,6 +81,25 @@ $('f').addEventListener('submit', async (e) => {
     $('done').classList.remove('hidden');
   } catch (err) { $('err').textContent = err.message; }
   finally { $('b').disabled = false; }
+});
+$('fc').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('err_c').textContent = '';
+  $('bc').disabled = true;
+  try {
+    const r = await fetch('/api/auth/recovery-code', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ current_password: $('cur_c').value })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && j.error === 'no autorizado') { location.href = '/login'; return; }
+    if (!r.ok) throw new Error(j.error || 'No pudimos generar el código. Probá de nuevo.');
+    $('cur_c').value = '';
+    $('newcode').textContent = j.recovery_code;
+    $('newcode').style.display = 'block';
+    $('done_c').classList.remove('hidden');
+  } catch (err) { $('err_c').textContent = err.message; }
+  finally { $('bc').disabled = false; }
 });
 </script>
 </body>

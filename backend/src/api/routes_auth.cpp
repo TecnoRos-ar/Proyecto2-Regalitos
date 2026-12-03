@@ -6,8 +6,12 @@
 #include "auth/middleware.hpp"
 #include "config.hpp"
 #include "mail/mailer.hpp"
+#include "auth/email_links.hpp"
+#include <sodium.h>
 #include <algorithm>
 #include <cctype>
+#include <cstring>
+#include <optional>
 #include <iostream>
 
 using njson = nlohmann::json;
@@ -80,7 +84,38 @@ static crow::response throttled_resp() {
     return crow::response{429, R"({"error":"demasiados intentos, probá en 15 minutos"})"};
 }
 
+// ---- Código de recuperación (sin correo ni servicios externos) ----
+// 16 caracteres sin los que se confunden (0/O, 1/I/L): unos 79 bits. Se guarda solo su hash.
+static const char* CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+static std::string new_recovery_code() {
+    std::string out;
+    const auto n = (uint32_t)std::strlen(CODE_ALPHABET);
+    for (int i = 0; i < 16; ++i) {
+        if (i && i % 4 == 0) out += '-';
+        out += CODE_ALPHABET[randombytes_uniform(n)];
+    }
+    return out;
+}
+// Lo que escribe la persona: sin guiones ni espacios y en mayúsculas.
+static std::string normalize_code(const std::string& s) {
+    std::string out;
+    for (unsigned char c : s) if (std::isalnum(c)) out += (char)std::toupper(c);
+    return out;
+}
+static std::string issue_recovery_code(pqxx::work& tx, const std::string& user_id) {
+    auto code = new_recovery_code();
+    db::exec(tx, "UPDATE users SET recovery_code_hash = $1 WHERE id = $2",
+             auth::crypto::hash_password(normalize_code(code)), user_id);
+    return code;
+}
+
 void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
+
+    // Qué formas de recuperar la contraseña hay (la pantalla muestra solo las que funcionan).
+    CROW_ROUTE(app, "/api/auth/options").methods("GET"_method)
+    ([] {
+        return crow::response{200, njson({{"mail", mail::configured()}}).dump()};
+    });
 
     CROW_ROUTE(app, "/api/auth/login").methods("POST"_method)
     ([&pool](const crow::request& req) {
@@ -114,12 +149,14 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             return crow::response{403, R"({"error":"usuario deshabilitado"})"};
         db::exec(tx, "DELETE FROM login_failures WHERE user_id = $1 AND ip = $2", u->id, ip);
         db::exec(tx, "UPDATE users SET last_login_at = now() WHERE id = $1", u->id);
+        // Primer ingreso (o después de usar el código): se entrega un código de recuperación nuevo.
+        njson out = {{"user",{{"id",u->id},{"email",u->email},{"name",u->name},{"role",u->role}}}};
+        if (db::exec(tx, "SELECT recovery_code_hash IS NULL FROM users WHERE id = $1", u->id)[0][0].as<bool>())
+            out["recovery_code"] = issue_recovery_code(tx, u->id);
         tx.commit();
 
         auto token = make_session(u->id, u->email, u->role, u->session_version);
-        crow::response res{200,
-            njson({{"user",{{"id",u->id},{"email",u->email},
-                           {"name",u->name},{"role",u->role}}}}).dump()};
+        crow::response res{200, out.dump()};
         set_cookie(res, token, SESSION_TTL);
         return res;
     });
@@ -227,6 +264,76 @@ void register_auth_routes(crow::SimpleApp& app, ConnectionPool& pool) {
         crow::response res{200, R"({"ok":true})"};
         set_cookie(res, make_session(u->id, u->email, u->role, sv), SESSION_TTL);
         return res;
+    });
+
+    // ---- Recuperar la contraseña con el código personal (no necesita correo) ----
+    CROW_ROUTE(app, "/api/auth/password/recover").methods("POST"_method)
+    ([&pool](const crow::request& req) {
+        auto body = njson::parse(req.body, nullptr, false);
+        if (body.is_discarded() || !body.is_object()) return crow::response{400};
+        auto email = lower_trim(str_field(body, "email"));
+        auto code  = normalize_code(str_field(body, "code"));
+        auto pass  = str_field(body, "password");
+        if (pass.size() < 8 || pass.size() > 256 || db::is_blank(pass))
+            return crow::response{400, R"({"error":"la contraseña nueva tiene que tener al menos 8 caracteres"})"};
+        static const std::string dummy = auth::crypto::hash_password("regalitos-sin-codigo");
+        auto invalid = [] {
+            return crow::response{400, R"({"error":"el correo o el código de recuperación no son correctos"})"};
+        };
+        if (email.empty() || code.size() != 16) return invalid();
+
+        auto new_hash = auth::crypto::hash_password(pass);
+        auto ip = auth::client_ip(req);
+        auto conn = pool.acquire();
+        pqxx::work tx{*conn};
+        auto u = auth::find_by_email(tx, email);
+        if (!u || !u->active) { auth::crypto::verify_password(code, dummy); return invalid(); }
+        if (throttled(tx, u->id, ip)) return throttled_resp();
+        auto hr = db::exec(tx, "SELECT recovery_code_hash FROM users WHERE id = $1", u->id);
+        std::optional<std::string> h;
+        if (!hr[0][0].is_null()) h = hr[0][0].as<std::string>();
+        bool ok = !h ? (auth::crypto::verify_password(code, dummy), false)
+                     : auth::crypto::verify_password(code, *h);
+        if (!ok) {
+            record_failure(tx, u->id, ip);
+            tx.commit();
+            return invalid();
+        }
+        // El código sirve una vez: al próximo ingreso se entrega uno nuevo. Se cierran las sesiones.
+        db::exec(tx,
+            "UPDATE users SET password_hash = $1, password_changed_at = now(), "
+            "session_version = session_version + 1, recovery_code_hash = NULL WHERE id = $2",
+            new_hash, u->id);
+        db::exec(tx, "DELETE FROM login_failures WHERE user_id = $1", u->id);
+        db::exec(tx, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", u->id);
+        auth::log_audit(tx, u->id, "password.recover_code", {{"ip", ip}});
+        tx.commit();
+        return crow::response{200, R"({"ok":true})"};
+    });
+
+    // ---- Generar un código de recuperación nuevo (con sesión y la contraseña actual) ----
+    CROW_ROUTE(app, "/api/auth/recovery-code").methods("POST"_method)
+    ([&pool](const crow::request& req) {
+        auto me = auth::get_user(req, pool);
+        if (!me) return auth::unauthorized();
+        auto body = njson::parse(req.body, nullptr, false);
+        if (body.is_discarded() || !body.is_object()) return crow::response{400};
+        auto current = str_field(body, "current_password");
+        auto ip = auth::client_ip(req);
+        auto conn = pool.acquire();
+        pqxx::work tx{*conn};
+        auto u = auth::find_by_id(tx, me->id);
+        if (!u) return auth::unauthorized();
+        if (throttled(tx, u->id, ip)) return throttled_resp();
+        if (current.empty() || !auth::crypto::verify_password(current, u->password_hash)) {
+            record_failure(tx, u->id, ip);
+            tx.commit();
+            return crow::response{401, R"({"error":"la contraseña actual no es correcta"})"};
+        }
+        auto code = issue_recovery_code(tx, u->id);
+        auth::log_audit(tx, u->id, "recovery_code.new", {{"ip", ip}});
+        tx.commit();
+        return crow::response{200, njson({{"recovery_code", code}}).dump()};
     });
 
     CROW_ROUTE(app, "/api/auth/me").methods("GET"_method)

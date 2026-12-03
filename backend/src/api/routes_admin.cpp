@@ -4,6 +4,7 @@
 #include "auth/crypto.hpp"
 #include "auth/user_repo.hpp"
 #include "auth/middleware.hpp"
+#include "auth/email_links.hpp"
 
 using njson = nlohmann::json;
 using namespace crow;
@@ -106,6 +107,32 @@ void register_admin_routes(crow::SimpleApp& app, ConnectionPool& pool) {
             {{"target", id}, {"changes", body}});
         tx.commit();
         return crow::response{200, R"({"ok":true})"};
+    });
+
+    // Enlace para que alguien elija una contraseña nueva, sin correo: el admin lo copia y se lo
+    // pasa (WhatsApp, en persona). Vale 24 horas y una sola vez; anula los anteriores.
+    CROW_ROUTE(app, "/api/admin/users/<string>/reset-link").methods("POST"_method)
+    ([&pool](const crow::request& req, std::string id) {
+        auto me = auth::get_user(req, pool);
+        if (!me) return auth::unauthorized();
+        if (!db::is_uuid(id)) return crow::response{400, R"({"error":"id inválido"})"};
+        if (me->role != "admin") return auth::forbidden();
+        auto base = auth::links::base_url();
+        if (base.empty()) return crow::response{500, R"({"error":"falta APP_URL en el servidor"})"};
+        auto conn = pool.acquire();
+        pqxx::work tx{*conn};
+        auto u = auth::find_by_id(tx, id);
+        if (!u) return crow::response{404, R"({"error":"no existe"})"};
+        if (!u->active) return crow::response{409, R"({"error":"la cuenta está desactivada: activala primero"})"};
+        auto token = auth::links::random_token();
+        db::exec(tx, "UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", id);
+        db::exec(tx,
+            "INSERT INTO password_resets (user_id, token_hash, expires_at, requested_ip) "
+            "VALUES ($1, $2, now() + interval '24 hours', $3)",
+            id, auth::links::sha256_hex(token), auth::client_ip(req));
+        auth::log_audit(tx, me->id, "password_reset_link", {{"target", id}});
+        tx.commit();
+        return crow::response{200, njson({{"link", base + "/reset?token=" + token}, {"hours", 24}}).dump()};
     });
 
     CROW_ROUTE(app, "/api/admin/users/<string>").methods("DELETE"_method)

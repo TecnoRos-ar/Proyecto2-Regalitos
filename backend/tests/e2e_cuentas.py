@@ -74,6 +74,11 @@ def entrar(email, clave, ip=None):
 # ---------- admin: login simple con correo y contraseña ----------
 st, b, ADM, sc = entrar(ADMIN_EMAIL, ADMIN_PASSWORD)
 paso("El admin entra solo con correo y contraseña", st == 200 and ADM and b["user"]["role"] == "admin", f"{st} {b}")
+paso("En el primer ingreso recibe su código de recuperación", re.fullmatch(r"[A-Z2-9]{4}(-[A-Z2-9]{4}){3}", b.get("recovery_code", "")), b)
+st, b, _, _ = entrar(ADMIN_EMAIL, ADMIN_PASSWORD)
+paso("En los ingresos siguientes ya no se muestra", st == 200 and "recovery_code" not in b, b)
+st, o, _ = llamar("GET", "/api/auth/options")
+paso("/api/auth/options dice si hay correo (sin correo real: false)", st == 200 and o == {"mail": False}, o)
 paso("Cookie de sesión con HttpOnly, SameSite y Secure (REG-HAL-41)",
      all(a in sc for a in ("HttpOnly", "SameSite=Lax", "Secure")), sc)
 for ruta in ("/api/auth/totp/setup", "/api/auth/totp/verify", "/api/auth/totp/enable"):
@@ -106,6 +111,8 @@ paso("El admin ve una sola cuenta nueva, activa y employee",
      len(nueva) == 1 and nueva[0]["active"] and nueva[0]["role"] == "employee", nueva)
 st, b, EMP, _ = entrar(EMAIL.upper(), CLAVE)
 paso("La cuenta nueva entra enseguida (sin confirmar el correo)", st == 200 and EMP, f"{st} {b}")
+CODIGO = b.get("recovery_code")
+paso("La cuenta nueva recibe su código de recuperación al entrar", bool(CODIGO), b)
 paso("El registro repetido no cambió la contraseña", entrar(EMAIL, "otra-clave-123")[0] == 401)
 st, me, _ = llamar("GET", "/api/auth/me", cookie=EMP)
 paso("/api/auth/me de la cuenta nueva", st == 200 and me["role"] == "employee", f"{st} {me}")
@@ -158,6 +165,51 @@ paso("Entra con la contraseña recuperada", entrar(EMAIL, OTRA)[0] == 200)
 paso("La sesión anterior a la recuperación quedó cerrada", llamar("GET", "/api/auth/me", cookie=EMP)[0] == 401)
 _, _, EMP, _ = entrar(EMAIL, OTRA)
 NUEVA = OTRA
+
+# ---------- recuperar con el código personal (sin correo) ----------
+REC = "/api/auth/password/recover"
+CON_CODIGO = "concodigo-" + secrets.token_hex(3)
+paso("Código equivocado → 400", llamar("POST", REC, {"email": EMAIL, "code": "AAAA-BBBB-CCCC-DDDD", "password": CON_CODIGO})[0] == 400)
+paso("Correo inexistente → 400 con el mismo mensaje",
+     llamar("POST", REC, {"email": "nadie@ejemplo.com", "code": CODIGO, "password": CON_CODIGO})[1] ==
+     llamar("POST", REC, {"email": EMAIL, "code": "AAAA-BBBB-CCCC-DDDD", "password": CON_CODIGO})[1])
+paso("Contraseña nueva corta → 400", llamar("POST", REC, {"email": EMAIL, "code": CODIGO, "password": "corta"})[0] == 400)
+st, b, _ = llamar("POST", REC, {"email": EMAIL.upper(), "code": CODIGO.lower().replace("-", " "), "password": CON_CODIGO})
+paso("Con el código correcto (minúsculas, espacios) cambia la contraseña", st == 200, f"{st} {b}")
+paso("La sesión anterior queda cerrada", llamar("GET", "/api/auth/me", cookie=EMP)[0] == 401)
+paso("El código sirve una sola vez", llamar("POST", REC, {"email": EMAIL, "code": CODIGO, "password": CON_CODIGO + "x"})[0] == 400)
+st, b, EMP, _ = entrar(EMAIL, CON_CODIGO)
+paso("Entra con la contraseña nueva y recibe un código nuevo", st == 200 and b.get("recovery_code") and b["recovery_code"] != CODIGO, b)
+CODIGO = b.get("recovery_code")
+NUEVA = CON_CODIGO
+
+# ---------- generar un código nuevo desde la cuenta ----------
+paso("Generar código sin sesión → 401", llamar("POST", "/api/auth/recovery-code", {"current_password": NUEVA})[0] == 401)
+paso("Generar código con contraseña errónea → 401", llamar("POST", "/api/auth/recovery-code", {"current_password": "mala-mala"}, cookie=EMP)[0] == 401)
+st, b, _ = llamar("POST", "/api/auth/recovery-code", {"current_password": NUEVA}, cookie=EMP)
+paso("Generar código nuevo → 200", st == 200 and b.get("recovery_code") and b["recovery_code"] != CODIGO, b)
+paso("El código anterior deja de servir", llamar("POST", REC, {"email": EMAIL, "code": CODIGO, "password": "otra-mas-123"})[0] == 400)
+CODIGO = b["recovery_code"]
+
+# ---------- intentos con el código: por cuenta y conexión ----------
+for _ in range(5):
+    llamar("POST", REC, {"email": EMAIL, "code": "AAAA-BBBB-CCCC-DDDD", "password": "otra-mas-123"}, headers={"X-Forwarded-For": "203.0.113.9"})
+st, _, _ = llamar("POST", REC, {"email": EMAIL, "code": CODIGO, "password": "otra-mas-123"}, headers={"X-Forwarded-For": "203.0.113.9"})
+paso("Tras 5 códigos erróneos esa conexión espera (429)", st == 429, st)
+
+# ---------- enlace del admin (sin correo) ----------
+_, usuarios, _ = llamar("GET", "/api/admin/users", cookie=ADM)
+uid = [u for u in usuarios if u["email"] == EMAIL.lower()][0]["id"]
+paso("Un employee no puede crear enlaces → 403", llamar("POST", f"/api/admin/users/{uid}/reset-link", cookie=EMP)[0] == 403)
+st, b, _ = llamar("POST", f"/api/admin/users/{uid}/reset-link", cookie=ADM)
+paso("El admin crea el enlace (24 h)", st == 200 and "/reset?token=" in b.get("link", "") and b.get("hours") == 24, b)
+TOK = b["link"].split("token=")[1]
+DEL_ADMIN = "deladmin-" + secrets.token_hex(3)
+paso("Con el enlace del admin se elige la contraseña", llamar("POST", "/api/auth/password/reset", {"token": TOK, "password": DEL_ADMIN})[0] == 200)
+paso("El enlace del admin sirve una sola vez", llamar("POST", "/api/auth/password/reset", {"token": TOK, "password": DEL_ADMIN + "x"})[0] == 400)
+st, b, EMP, _ = entrar(EMAIL, DEL_ADMIN)
+paso("Entra con la contraseña elegida", st == 200, st)
+NUEVA = DEL_ADMIN
 
 # ---------- permisos por rol sobre el estado (REG-HAL-43) ----------
 base_estado = {"materiales": [{"id": "m1", "nombre": "Hilo"}, {"id": "m2", "nombre": "Dije"}],
