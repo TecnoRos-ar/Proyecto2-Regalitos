@@ -130,6 +130,11 @@ int main() {
         CROW_ROUTE(app, "/reset") ([] { return serve_file("reset.html", "text/html; charset=utf-8"); });
         CROW_ROUTE(app, "/register")([] { return serve_file("register.html", "text/html; charset=utf-8"); });
         CROW_ROUTE(app, "/account") ([] { return serve_file("account.html", "text/html; charset=utf-8"); });
+        CROW_ROUTE(app, "/logo.jpg")([] {
+            auto r = serve_file("logo.jpg", "image/jpeg");
+            if (r.code == 200) r.set_header("Cache-Control", "public, max-age=86400");
+            return r;
+        });
 
         // ---- APIs ----
         register_auth_routes      (app, pool);
