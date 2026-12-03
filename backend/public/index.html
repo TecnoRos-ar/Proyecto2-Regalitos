@@ -517,20 +517,18 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     return '<article class="card"><div class="mgrid">' +
       '<label class="f f-name">Nombre<span><input data-k="m" data-id="' + m.id + '" data-f="nombre" value="' + esc(m.nombre) + '" placeholder="Ej: Hilo encerado negro"></span></label>' +
       '<label class="f">Tipo<select data-k="m" data-id="' + m.id + '" data-f="unidad">' + unitOptions(m.unidad) + '</select></label>' +
-      '<label class="f">Stock actual (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="stock" value="' + nv(m.stock) + '\"></label>' +
-      '<label class="f">Pagué ($)<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="precioCompra" value="' + nv(m.precioCompra) + '\"></label>' +
-      '<label class="f">por (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="cantCompra" value="' + nv(m.cantCompra) + '\"></label>' +
-      '<div class="calc"><span>Costo por ' + (m.unidad === 'm' ? 'metro' : m.unidad === 'g' ? 'gramo' : 'unidad') + '</span><strong data-out="mcost:' + m.id + '"></strong></div>' +
+      '<label class="f">Cantidad (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="stock" value="' + nv(m.stock) + '\"></label>' +
+      '<label class="f">Precio por ' + (m.unidad === 'm' ? 'metro' : m.unidad === 'g' ? 'gramo' : 'unidad') + ' ($)<input type="text" class="num" inputmode="decimal" data-k="m" data-id="' + m.id + '" data-f="precioUn" value="' + nv(Math.round(unitCost(m) * 100) / 100) + '\"></label>' +
       '<div class="calc"><span>Valor del stock <span class="chip" data-out="mst:' + m.id + '" hidden></span></span><strong data-out="mval:' + m.id + '"></strong></div>' +
       '</div><details class="fold line"><summary>Anotar una compra</summary><div class="buy">' +
       '<label class="f">Compré más (' + u.long + ')<input type="text" class="num" inputmode="decimal" data-buy-n="' + m.id + '" value=""></label>' +
-      '<label class="f">Pagué en total ($, opcional)<input type="text" class="num" inputmode="decimal" data-buy-p="' + m.id + '" value=""></label>' +
+      '<label class="f">Pagué en total ($, opcional: actualiza el precio)<input type="text" class="num" inputmode="decimal" data-buy-p="' + m.id + '" value=""></label>' +
       '<button class="btn" data-a="buy" data-id="' + m.id + '">Sumar al stock</button>' +
       '<p class="msg" data-out="mmsg:' + m.id + '" role="status" hidden></p></div></details>' +
       '<div class="mfoot"><button class="linkbtn" data-a="del-m" data-id="' + m.id + '">Borrar material</button></div></article>';
   }
   function matsView(){
-    var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá hilo por metro, mostacillas por unidad y dijes por gramo: cuánto tenés y cuánto pagaste.</p></div>' +
+    var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá hilo por metro, mostacillas por unidad y dijes por gramo: la cantidad que tenés y el precio.</p></div>' +
       '<button class="btn primary" data-a="add-m">+ Nuevo material</button></div>';
     h += '<div class="stat"><span>Valor total del stock</span><strong data-out="msum"></strong><span class="muted">' + S.materiales.length + (S.materiales.length === 1 ? ' material' : ' materiales') + '</span></div>';
     if(!S.materiales.length){
@@ -612,16 +610,15 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       '<div class="sqty"><button class="icon" aria-label="Restar una ' + n + '" data-a="st-dec" ' + d + '>−</button>' +
       '<input type="text" class="num" inputmode="numeric" aria-label="Cantidad de ' + n + '" data-k="p" ' + d + ' data-f="stock" value="' + nv(p.stock) + '">' +
       '<button class="icon" aria-label="Sumar una ' + n + '" data-a="st-inc" ' + d + '>+</button></div>' +
-      '<button class="linkbtn" aria-label="Quitar ' + n + ' del stock" data-a="st-del" ' + d + '>Quitar</button></div>';
+      '<button class="linkbtn" aria-label="Borrar la pulsera ' + n + '" data-a="st-del" ' + d + '>Borrar</button></div>';
   }
   function stockView(){
-    var h = '<div class="bar"><div><h2>Stock de pulseras</h2><p class="sub">Las pulseras terminadas que tenés para vender. Restá las que vendés o quitá la que ya no tengas.</p></div></div>';
+    var h = '<div class="bar"><div><h2>Stock de pulseras</h2><p class="sub">Las pulseras terminadas que tenés para vender. Restá las que vendés o borrá la pulsera que ya no hagas.</p></div></div>';
     h += '<div class="stat"><span>Pulseras terminadas</span><strong data-out="ssum"></strong><span class="muted" data-out="sval"></span></div>';
-    var enStock = S.productos.filter(function(p){ return (+p.stock || 0) > 0; });
-    if(!enStock.length){
-      h += '<div class="empty"><p>No tenés pulseras terminadas. Aparecen acá cuando anotás las que armaste.</p><a class="btn primary" href="#pulseras">Ir a Pulseras</a></div>';
+    if(!S.productos.length){
+      h += '<div class="empty"><p>Todavía no armaste ninguna pulsera.</p><a class="btn primary" href="#pulseras">Ir a Pulseras</a></div>';
     } else {
-      h += '<article class="card stock">' + enStock.map(stockRow).join('') + '</article>';
+      h += '<article class="card stock">' + S.productos.map(stockRow).join('') + '</article>';
     }
     return h;
   }
@@ -666,7 +663,6 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     var total = 0, hechas = 0, valor = 0;
     S.materiales.forEach(function(m){
       var cu = unitCost(m), ab = (UN[m.unidad] || UN.un).abbr;
-      put('mcost:' + m.id, +m.cantCompra > 0 ? money(cu) + ' / ' + ab : 'Falta la cantidad comprada');
       put('mval:' + m.id, money((+m.stock || 0) * cu));
       total += (+m.stock || 0) * cu;
       var chip = outs['mst:' + m.id];
@@ -714,7 +710,11 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       S.config.redondeo = v === 'no' ? 0 : 50; S.config.redondeoDir = v === 'abajo' ? 'abajo' : 'arriba';
       refresh(); save(); return;
     }
-    if(k === 'm'){ var m = byId(S.materiales, id); if(!m) return; m[f] = v; }
+    if(k === 'm'){
+      var m = byId(S.materiales, id); if(!m) return;
+      // El precio se carga por metro, unidad o gramo.
+      if(f === 'precioUn'){ m.precioCompra = v; m.cantCompra = 1; } else m[f] = v;
+    }
     else if(k === 'p'){ var p = byId(S.productos, id); if(!p) return; p[f] = v; }
     else if(k === 'i'){ var q = byId(S.productos, id); if(!q) return; var r = q.receta[+t.getAttribute('data-i')]; if(!r) return; r[f] = v; }
     else if(k === 'c'){ S.config[f] = (f === 'redondeo' || f === 'margenDefault') ? (+v || 0) : v; }
@@ -820,9 +820,9 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       var rb = doBuy(mb, num(bn.value), num(bp.value));
       if(rb.ok){
         // Se actualizan los campos a la vista sin redibujar, para no perder el mensaje.
-        ['stock', 'precioCompra', 'cantCompra'].forEach(function(f){
-          var el = app.querySelector('[data-k="m"][data-id="' + id + '"][data-f="' + f + '"]'); if(el) el.value = nv(mb[f]);
-        });
+        var q = function(f){ return app.querySelector('[data-k="m"][data-id="' + id + '"][data-f="' + f + '"]'); };
+        if(q('stock')) q('stock').value = nv(mb.stock);
+        if(q('precioUn')) q('precioUn').value = nv(Math.round(unitCost(mb) * 100) / 100);
         bn.value = ''; bp.value = ''; save(); refresh();
       }
       var mm = outs['mmsg:' + id]; mm.hidden = false; mm.className = 'msg ' + (rb.ok ? 'ok' : 'warn'); mm.textContent = rb.text;
@@ -833,13 +833,12 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       var ps = byId(S.productos, id); if(!ps) return;
       ps.stock = Math.max(0, (+ps.stock || 0) + (a === 'st-inc' ? 1 : -1));
       var box = app.querySelector('[data-k="p"][data-id="' + id + '"][data-f="stock"]'); if(box) box.value = nv(ps.stock);
-      save();
-      if(ps.stock > 0) refresh(); else render();   // al llegar a 0 sale de la lista
+      save(); refresh();
     } else if(a === 'st-del'){
-      // Saca la pulsera del stock de terminadas; la receta sigue en Pulseras.
-      confirmTwice(b, 'st:' + id, '¿Quitar? Tocá otra vez', function(){
-        var pq = byId(S.productos, id); if(!pq) return;
-        pq.stock = 0; save(); render();
+      // Borra la pulsera entera (también su receta), igual que "Borrar pulsera" en la pestaña Pulseras.
+      confirmTwice(b, 'st:' + id, '¿Borrar? Tocá otra vez', function(){
+        S.productos = S.productos.filter(function(x){ return x.id !== id; });
+        save(); render();
       });
     } else if(a === 'keep-ex'){
       S.ejemplo = false; save(); render();
@@ -852,8 +851,8 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
   function nombreM(m){ return m.nombre || 'Material sin nombre'; }
   /* Armar n pulseras: descuenta la materia prima y las suma al stock de terminadas. */
   function doProduce(p, n){
-    if(!(n > 0)) return {ok:false, text:'Poné cuántas pulseras armaste.'};
-    if(n !== Math.floor(n)) return {ok:false, text:'Poné un número entero de pulseras.'};
+    if(!(n > 0)) return {ok:false, text:'Ponga cuántas pulseras armaste.'};
+    if(n !== Math.floor(n)) return {ok:false, text:'Ponga un número entero de pulseras.'};
     var faltan = [], uso = needs(p);
     uso.forEach(function(u){
       var m = u.m, need = u.cant * n;
@@ -867,13 +866,13 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     return {ok:true, text:'Listo. Descontamos los materiales de ' + n + (n === 1 ? ' pulsera' : ' pulseras') + ' y ahora tenés ' + qty(p.stock) + ' en stock.'};
   }
   function doSell(p, n){
-    if(!(n > 0) || n !== Math.floor(n)) return {ok:false, text:'Poné cuántas vendiste, en números enteros.'};
+    if(!(n > 0) || n !== Math.floor(n)) return {ok:false, text:'Ponga cuántas vendiste, en números enteros.'};
     if(n > (+p.stock || 0)) return {ok:false, text:'Solo tenés ' + qty(p.stock) + ' de ' + nombreP(p) + ' en stock.'};
     p.stock = (+p.stock || 0) - n;
     return {ok:true, text:'Listo. Te quedan ' + qty(p.stock) + ' de ' + nombreP(p) + '.'};
   }
   function doBuy(m, cant, pago){
-    if(!(cant > 0)) return {ok:false, text:'Poné cuánto compraste.'};
+    if(!(cant > 0)) return {ok:false, text:'Ponga cuánto compraste.'};
     m.stock = Math.round(((+m.stock || 0) + cant) * 1e6) / 1e6;
     if(pago > 0){ m.precioCompra = pago; m.cantCompra = cant; }
     return {ok:true, text:'Listo. Ahora tenés ' + qty(m.stock) + ' ' + (UN[m.unidad] || UN.un).abbr + ' de ' + nombreM(m) + (pago > 0 ? ' y actualicé su costo.' : '.')};
@@ -912,7 +911,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     S.materiales.forEach(function(m){
       var usado = S.productos.some(function(p){ return p.receta.some(function(r){ return r.matId === m.id; }); });
       if(!m.nombre) a.push({t:'Hay un material sin nombre.', b:'Ponerle nombre', tab:'materia-prima', sel:selM(m, 'nombre')});
-      else if(!(+m.precioCompra > 0)) a.push({t:m.nombre + ' no tiene cargado cuánto pagaste: su costo da $0.', b:'Cargar el precio', tab:'materia-prima', sel:selM(m, 'precioCompra')});
+      else if(!(+m.precioCompra > 0)) a.push({t:m.nombre + ' no tiene precio: su costo da $0.', b:'Cargar el precio', tab:'materia-prima', sel:selM(m, 'precioUn')});
       else if(!(+m.stock > 0) && usado) a.push({t:'Te quedaste sin ' + m.nombre + '.', b:'Anotar una compra', task:'compra', pre:m.id});
     });
     if(S.materiales.length && !S.productos.length) a.push({t:'Ya tenés materiales. Falta crear la primera pulsera.', b:'Crear una pulsera', task:'nueva-p'});
@@ -947,7 +946,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
     }
     if(gTask === 'compra'){
       if(!S.materiales.length) return '<p>Primero cargá un material.</p><div class="row"><button type="button" class="btn" data-g="back">Volver</button></div>';
-      return '<form class="gform" data-gform="compra"><h3>Compré material</h3><p class="muted">Sumo lo comprado al stock. Si ponés cuánto pagaste, actualizo el costo.</p>' +
+      return '<form class="gform" data-gform="compra"><h3>Compré material</h3><p class="muted">Sumo lo comprado al stock. Si pone cuánto pagó, actualizo el precio.</p>' +
         '<label class="f">Material<select name="id">' + gOptions(S.materiales, nombreM, gPre, function(m){ return ' · ' + (UN[m.unidad] || UN.un).long; }) + '</select></label>' +
         '<label class="f">Cuánto compré<input type="text" class="num" inputmode="decimal" name="n" value=""></label>' +
         '<label class="f">Cuánto pagué en total ($, opcional)<input type="text" class="num" inputmode="decimal" name="pago" value=""></label>' +
@@ -960,11 +959,11 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
         '<label class="f">Packaging y otros ($, opcional)<input type="text" class="num" inputmode="decimal" name="otros" value=""></label>' +
         back + 'Crear</button></div></form>';
     }
-    return '<form class="gform" data-gform="nuevo-m"><h3>Nuevo material</h3><p class="muted">Lo creo con lo que compraste.</p>' +
+    return '<form class="gform" data-gform="nuevo-m"><h3>Nuevo material</h3><p class="muted">Hilo por metro, mostacilla por unidad, dije por gramo.</p>' +
       '<label class="f">Nombre<input name="nombre" placeholder="Ej: Hilo encerado negro"></label>' +
       '<label class="f">Tipo<select name="unidad">' + unitOptions('un') + '</select></label>' +
-      '<label class="f">Cuánto compré<input type="text" class="num" inputmode="decimal" name="n" value=""></label>' +
-      '<label class="f">Cuánto pagué en total ($)<input type="text" class="num" inputmode="decimal" name="pago" value=""></label>' +
+      '<label class="f">Cantidad<input type="text" class="num" inputmode="decimal" name="n" value=""></label>' +
+      '<label class="f">Precio por metro, unidad o gramo ($)<input type="text" class="num" inputmode="decimal" name="pago" value=""></label>' +
       back + 'Crear</button></div></form>';
   }
   function gRender(){
@@ -1033,7 +1032,7 @@ details.fold .buy, details.fold .extras{border-top:0; padding-top:0; margin-top:
       after = function(){ go('pulseras', S.materiales.length ? '[data-a="add-i"][data-id="' + pid + '"]' : '[data-k="p"][data-id="' + pid + '"][data-f="nombre"]'); };
     } else if(kind === 'nuevo-m'){
       var mid = uid(), cant = num(val('n')), pago = num(val('pago'));
-      S.materiales.push({id:mid, nombre:val('nombre').trim(), unidad:UN[val('unidad')] ? val('unidad') : 'un', stock:Math.max(0, cant), precioCompra:Math.max(0, pago), cantCompra:cant > 0 ? cant : 1});
+      S.materiales.push({id:mid, nombre:val('nombre').trim(), unidad:UN[val('unidad')] ? val('unidad') : 'un', stock:Math.max(0, cant), precioCompra:Math.max(0, pago), cantCompra:1});
       res = {ok:true, text:'Listo, cargué el material.'};
       after = function(){ go('materia-prima', '[data-k="m"][data-id="' + mid + '"][data-f="nombre"]'); };
     }
