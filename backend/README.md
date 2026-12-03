@@ -56,7 +56,11 @@ La imagen (`Dockerfile`) las aplica sola al arrancar.
 - Historial del estado (admin): GET /api/state/history, POST /api/state/history/:id/restore
 
 ## La página
-- Redondeo del precio: hacia arriba o hacia abajo, al múltiplo elegido (por defecto $50).
+- Abre en Materia prima. En cada material, "Compré más" suma al stock (y actualiza el costo si se pone lo pagado);
+  armar pulseras lo resta.
+- Redondeo del precio: hacia arriba o hacia abajo, de a $50, o sin redondear. Cuando el redondeo cambia el
+  precio, debajo se muestra el valor sin redondear.
+- Los campos de contraseña tienen un ojito para ver lo que se escribe.
 - Cada pulsera puede llevar una foto y tiene su cantidad de terminadas. "Descontar del stock"
   baja la materia prima y suma las pulseras armadas; la pestaña **Stock** las lista con su cantidad.
 - Golondrina (botón con forma de pulsera): avisa lo pendiente y anota por el usuario las pulseras
