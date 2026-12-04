@@ -95,8 +95,12 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--accent); outlin
 .mfoot{display:flex; justify-content:flex-end}
 
 .phead{display:flex; gap:10px; align-items:center}
-.phead input{font:700 20px var(--f-display); border-color:transparent; background:transparent; padding:4px 6px}
-.phead input:hover{border-color:var(--line)}
+/* El nombre va en un campo que crece hacia abajo: un nombre largo se ve entero, también en celular */
+.phead .pname{font:700 20px/1.25 var(--f-display); color:var(--fg); border:1.5px solid transparent; border-radius:10px; background:transparent; padding:4px 6px;
+  flex:1; min-width:0; width:100%; resize:none; overflow:hidden; overflow-wrap:anywhere; display:block}
+.phead .pname:hover{border-color:var(--line)}
+.phead .pname:focus{outline:none; border-color:var(--accent); background:var(--surface)}
+.phead .pname[aria-invalid="true"]{border-color:var(--warn)}
 .cols{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:22px}
 @media (max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
 .recipe{display:flex; flex-direction:column; gap:10px}
@@ -145,7 +149,7 @@ input,select{padding:11px 13px; border-radius:10px}
 .btn{padding:11px 18px; border-radius:12px}
 .mgrid{gap:20px 18px}
 .mfoot{border-top:1px solid var(--line); padding-top:16px}
-.phead input{font-size:24px; padding:6px 8px; margin-left:-8px}
+.phead .pname{font-size:24px; padding:6px 8px; margin-left:-8px}
 .cols{gap:36px}
 .recipe{gap:16px}
 .recipe h3{font:600 12px var(--f-body); letter-spacing:.09em; text-transform:uppercase; color:var(--muted)}
@@ -202,7 +206,7 @@ nav.tabs a{padding:9px 18px}
 .fotobtn img{width:100%; height:100%; object-fit:cover; display:block}
 .foto .linkbtn{font-size:12px; padding:2px 0}
 .phead{align-items:flex-start}
-.phead > input{margin-top:14px}
+.phead > .pname{margin-top:14px}
 
 /* Redondeo: sentido y múltiplo en una misma fila */
 div.f{display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--muted); font-weight:500; min-width:0}
@@ -306,6 +310,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
   .srow .sname{grid-column:2 / -1}
   .srow .sqty{grid-column:1 / 3; margin-left:0}
   .srow .sqty input{width:112px}
+  .phead .pname{font-size:20px; margin-left:0}
   .srow .linkbtn{grid-column:3; justify-self:end}
 }
 
@@ -640,7 +645,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     }).join('');
     var dd = 'data-k="p" data-id="' + p.id + '"';
     return '<article class="card">' +
-      '<div class="phead">' + fotoBox(p) + '<input aria-label="Nombre de la pulsera" ' + dd + ' data-f="nombre" maxlength="60" value="' + esc(p.nombre) + '" placeholder="Nombre de la pulsera"></div>' +
+      '<div class="phead">' + fotoBox(p) + '<textarea class="pname" rows="1" aria-label="Nombre de la pulsera" ' + dd + ' data-f="nombre" maxlength="60" placeholder="Nombre de la pulsera">' + esc(p.nombre) + '</textarea></div>' +
       '<div class="cols">' +
         '<section class="recipe"><h3>Materiales de una pulsera</h3>' + rows +
           '<div><button class="btn" data-a="add-i" data-id="' + p.id + '"' + (S.materiales.length ? '' : ' disabled') + '>+ Agregar material</button>' +
@@ -724,6 +729,7 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     outs = {};
     app.querySelectorAll('[data-out]').forEach(function(n){ outs[n.getAttribute('data-out')] = n; });
     if(loaded) refresh();
+    crecerTodos();
     if(pendingFocus){
       var el = app.querySelector(pendingFocus);
       if(el){ el.focus(); el.scrollIntoView({block:'center'}); }
@@ -781,6 +787,10 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     if(!f || !k || !loaded) return;
     var id = t.getAttribute('data-id');
     var v = t.value;
+    if(t.classList.contains('pname')){
+      if(/[\r\n]/.test(v)){ v = v.replace(/\s*[\r\n]+\s*/g, ' '); t.value = v; }
+      crecer(t);
+    }
     if(t.classList.contains('num')){
       var esCant = (k === 'm' && f === 'stock') || (k === 'i' && f === 'cant');
       var crudo = numRaw(t.value), max = (f === 'stock' && k === 'p') ? MAXP : esCant ? MAXQ : MAXN;
@@ -884,6 +894,15 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
     pendingFocus = kind === 'm' ? '.bar [data-a="add-m"]' : (S.materiales.length ? '[data-a="add-i"][data-id="' + res.id + '"]' : '.bar [data-a="add-p"]');
     save(); render();
   });
+
+  /* ---------- nombre de la pulsera: el campo se agranda con el texto ---------- */
+  function crecer(el){ el.style.height = 'auto'; el.style.height = (el.scrollHeight + 3) + 'px'; }
+  function crecerTodos(){ Array.prototype.forEach.call(app.querySelectorAll('textarea.pname'), crecer); }
+  app.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && e.target.classList && e.target.classList.contains('pname')){ e.preventDefault(); e.target.blur(); }
+  });
+  window.addEventListener('resize', crecerTodos);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(crecerTodos);
 
   /* ---------- foto de la pulsera ---------- */
   app.addEventListener('change', function(e){
