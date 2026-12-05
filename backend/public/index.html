@@ -321,7 +321,9 @@ input[aria-invalid="true"], select[aria-invalid="true"]{border-color:var(--warn)
 
 /* Receta en escritorio: material, cantidad con su unidad, costo y quitar, todo en un renglón */
 @media (min-width:641px){
-  .ing{display:grid; grid-template-columns:minmax(0,1fr) 150px minmax(64px,auto) 40px; gap:10px; align-items:center}
+  /* El material ocupa el renglón entero para que el nombre se lea completo; debajo, cantidad, costo y quitar. */
+  .ing{display:grid; grid-template-columns:170px minmax(0,1fr) 40px; gap:8px 10px; align-items:center}
+  .ing select{grid-column:1 / -1}
   .ing > :nth-child(3){text-align:right}
 }
 
@@ -434,7 +436,10 @@ body.modal-open{overflow:hidden}
 .phead .pinfo > .pname{margin-top:0; flex:none}
 .pdesc{border-color:transparent; background:transparent; color:var(--muted); font-size:14px; padding:4px 6px}
 .pdesc:hover{border-color:var(--line)}
-.ing .istock{grid-column:1 / -1; flex-basis:100%; font-size:12px; color:var(--muted); margin-top:-4px}
+.ing .istock{grid-column:1 / -1; flex-basis:100%; font-size:12px; color:var(--muted); margin-top:-2px}
+.ing{padding-bottom:10px; border-bottom:1px dashed var(--line)}
+.ing:last-of-type{border-bottom:0}
+.ing select{text-overflow:ellipsis}
 .ing .istock.warn{color:var(--warn); font-weight:600}
 @media (min-width:641px){ .pdesc{margin-left:-8px; padding:6px 8px} }
 </style>
@@ -749,7 +754,7 @@ body.modal-open{overflow:hidden}
   function matsView(){
     var hay = S.materiales.length, low = S.materiales.filter(pocoStock).length;
     var h = '<div class="bar"><div><h2>Materia prima</h2><p class="sub">Cargá hilo por metro, mostacillas por unidad y dijes por gramo: la cantidad que tenés y el precio.</p></div>' +
-      (hay ? '<div class="baracts"><button class="btn" data-a="backup">' + ico('download') + 'Descargar copia</button><button class="btn primary" data-a="add-m">+ Nuevo material</button></div>' : '') + '</div>';
+      (hay ? '<div class="baracts"><button class="btn primary" data-a="add-m">+ Nuevo material</button></div>' : '') + '</div>';
     h += '<div class="kpis">' +
       '<div class="kpi"><div><span>Valor total del stock</span><strong data-out="msum"></strong></div><i>' + ico('wallet') + '</i></div>' +
       '<div class="kpi"><div><span>Materiales cargados</span><strong data-out="mcount">' + hay + '</strong></div><i>' + ico('boxes') + '</i></div>' +
@@ -850,7 +855,8 @@ body.modal-open{overflow:hidden}
       '<button class="linkbtn" aria-label="Borrar la pulsera ' + n + '" data-a="st-del" ' + d + '>Borrar</button></div>';
   }
   function stockView(){
-    var h = '<div class="bar"><div><h2>Stock de pulseras</h2><p class="sub">Las pulseras terminadas que tenés para vender. Restá las que vendés o borrá la pulsera que ya no hagas.</p></div></div>';
+    var h = '<div class="bar"><div><h2>Stock de pulseras</h2><p class="sub">Las pulseras terminadas que tenés para vender. Restá las que vendés o borrá la pulsera que ya no hagas.</p></div>' +
+      (S.productos.length || S.materiales.length ? '<div class="baracts"><button class="btn" data-a="backup">' + ico('download') + 'Descargar copia</button></div>' : '') + '</div>';
     h += '<div class="stat"><span>Pulseras terminadas</span><strong data-out="ssum"></strong><span class="muted" data-out="sval"></span></div>';
     if(!S.productos.length){
       h += '<div class="empty"><p>Todavía no armaste ninguna pulsera.</p><a class="btn primary" href="#pulseras">Ir a Pulseras</a></div>';
