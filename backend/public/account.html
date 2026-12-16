@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Regalitos Argentinos — Cambiar contraseña</title>
+<script src="/supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="/supabase-client.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#F4F6FB;--fg:#182036;--muted:#5B6480;--line:#D8DEEC;--accent:#2B78C9;--surface:#fff;--err:#B13B2A}
 @media (prefers-color-scheme:dark){:root{--bg:#10152B;--fg:#EEF0F8;--muted:#9BA4C6;--line:#2F3966;--accent:#6DB0F0;--surface:#1A2142;--err:#FF9080}}
@@ -45,10 +48,8 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <body>
 <form class="card" id="f">
   <h1>Cambiar contraseña</h1>
-  <p class="sub" id="who">Se cierran las sesiones abiertas en otros dispositivos.</p>
+  <p class="sub" id="who">Elegí una contraseña nueva para tu cuenta.</p>
   <div id="ask">
-    <label for="cur">Contraseña actual</label>
-    <input type="password" id="cur" autocomplete="current-password" required>
     <label for="p1">Contraseña nueva (mínimo 8 caracteres)</label>
     <input type="password" id="p1" autocomplete="new-password" minlength="8" required>
     <label for="p2">Repetí la contraseña nueva</label>
@@ -61,9 +62,13 @@ button:disabled{opacity:.6;cursor:not-allowed}
 </form>
 <script>
 const $ = id => document.getElementById(id);
-fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => {
-  if (r.status === 401) location.href = '/login';
-});
+(async function () {
+  try {
+    if (!await window.regalitosSupabase.getUser()) location.href = '/login';
+  } catch (error) {
+    $('err').textContent = error.message;
+  }
+})();
 $('f').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('err').textContent = '';
@@ -71,13 +76,7 @@ $('f').addEventListener('submit', async (e) => {
   if ($('p1').value.trim().length < 8) { $('err').textContent = 'La contraseña nueva tiene que tener al menos 8 caracteres.'; return; }
   $('b').disabled = true;
   try {
-    const r = await fetch('/api/auth/password/change', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin',
-      body: JSON.stringify({ current_password: $('cur').value, new_password: $('p1').value })
-    });
-    const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && j.error === 'no autorizado') { location.href = '/login'; return; }
-    if (!r.ok) throw new Error(j.error || 'No pudimos cambiar la contraseña. Probá de nuevo.');
+    await window.regalitosSupabase.updatePassword($('p1').value);
     $('ask').classList.add('hidden');
     $('done').classList.remove('hidden');
   } catch (err) { $('err').textContent = err.message; }

@@ -1,8 +1,12 @@
 # Regalitos Argentinos
 
 Página para calcular costos, precio de venta y stock de materia prima de un taller de
-pulseras. Es un solo archivo: `Regalitos Argentinos.html`. No tiene servidor, instalación
-ni dependencias.
+pulseras.
+
+- `Regalitos Argentinos.html` es la versión independiente que guarda en el navegador.
+- `backend/public/` es la aplicación con cuentas y sincronización, servida por el backend
+  Express de `backend/` e integrada con Supabase. Configuración y migraciones:
+  [supabase/README.md](./supabase/README.md).
 
 ## Cómo se usa
 1. Abrir `Regalitos Argentinos.html` en un navegador actual (Chrome o Firefox).
@@ -47,6 +51,8 @@ ni dependencias.
 - Abierta como archivo, la página guarda en el almacenamiento del navegador
   (`localStorage`, clave `regalitos-argentinos-v1`). Los datos quedan solo en ese
   navegador y en ese dispositivo.
+- La versión de `backend/public/` usa Supabase Auth y la tabla compartida `app_state`
+  cuando está configurada.
 - Borrar los datos del sitio en el navegador borra el taller. No hay exportación ni copia
   de seguridad.
 - Si el entorno ofrece una base de datos (`window.claude.use('db')`), la página guarda

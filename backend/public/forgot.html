@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Regalitos Argentinos — Recuperar contraseña</title>
+<script src="/supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="/supabase-client.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#F4F6FB;--fg:#182036;--muted:#5B6480;--line:#D8DEEC;--accent:#2B78C9;--surface:#fff;--err:#B13B2A}
 @media (prefers-color-scheme:dark){:root{--bg:#10152B;--fg:#EEF0F8;--muted:#9BA4C6;--line:#2F3966;--accent:#6DB0F0;--surface:#1A2142;--err:#FF9080}}
@@ -41,31 +44,14 @@ button:disabled{opacity:.6;cursor:not-allowed}
 <body>
 <main class="card">
   <h1>Recuperar contraseña</h1>
-  <p class="sub">Escribí tu correo, tu <strong>código de recuperación</strong> (el que te mostramos al entrar) y la contraseña nueva.</p>
+  <p class="sub">Escribí tu correo y te enviaremos un enlace para elegir una contraseña nueva.</p>
 
   <form id="f">
     <label for="email">Email</label>
     <input type="email" id="email" autocomplete="username" required>
-    <label for="code">Código de recuperación</label>
-    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required>
-    <label for="p1">Contraseña nueva (mínimo 8 caracteres)</label>
-    <input type="password" id="p1" autocomplete="new-password" minlength="8" required>
-    <label for="p2">Repetí la contraseña nueva</label>
-    <input type="password" id="p2" autocomplete="new-password" minlength="8" required>
-    <button type="submit" id="b">Cambiar contraseña</button>
+    <button type="submit" id="b">Enviar enlace</button>
+    <p class="ok hidden" id="done">Si el correo está registrado, vas a recibir un enlace para restablecer la contraseña.</p>
     <div class="err" id="err" role="alert"></div>
-  </form>
-
-  <p class="sub" style="margin-top:22px"><strong>¿No tenés el código?</strong> Pedile al administrador un enlace
-    para cambiar la contraseña.</p>
-
-  <form id="fm" class="hidden">
-    <p class="sub">O pedí que te mandemos un enlace por correo:</p>
-    <label for="email_m">Email</label>
-    <input type="email" id="email_m" autocomplete="username" required>
-    <button type="submit" id="bm">Enviar enlace por correo</button>
-    <p class="ok hidden" id="done_m">Si el email está registrado, te llega un enlace en unos minutos (revisá spam). Vence en 30 minutos.</p>
-    <div class="err" id="err_m" role="alert"></div>
   </form>
 
   <p class="links"><a href="/login">Volver a entrar</a></p>
@@ -73,38 +59,15 @@ button:disabled{opacity:.6;cursor:not-allowed}
 
 <script>
 const $ = id => document.getElementById(id);
-const pedir = async (url, cuerpo) => {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
-    credentials: 'same-origin', body: JSON.stringify(cuerpo) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'No pudimos procesar el pedido. Probá de nuevo.');
-  return j;
-};
-// El envío por correo solo aparece si el servidor tiene correo configurado.
-fetch('/api/auth/options').then(r => r.json()).then(o => { if (o.mail) $('fm').classList.remove('hidden'); }).catch(() => {});
-
 $('f').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('err').textContent = '';
-  if ($('p1').value !== $('p2').value) { $('err').textContent = 'Las contraseñas no coinciden.'; return; }
-  if ($('p1').value.trim().length < 8) { $('err').textContent = 'La contraseña tiene que tener al menos 8 caracteres.'; return; }
   $('b').disabled = true;
   try {
-    await pedir('/api/auth/password/recover', { email: $('email').value.trim(), code: $('code').value, password: $('p1').value });
-    location.href = '/login?reset=ok&email=' + encodeURIComponent($('email').value.trim());
+    await window.regalitosSupabase.requestPasswordReset($('email').value.trim());
+    $('done').classList.remove('hidden');
   } catch (err) { $('err').textContent = err.message; }
   finally { $('b').disabled = false; }
-});
-
-$('fm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  $('err_m').textContent = '';
-  $('bm').disabled = true;
-  try {
-    await pedir('/api/auth/password/forgot', { email: $('email_m').value.trim() });
-    $('done_m').classList.remove('hidden');
-  } catch (err) { $('err_m').textContent = err.message; }
-  finally { $('bm').disabled = false; }
 });
 </script>
 <script>

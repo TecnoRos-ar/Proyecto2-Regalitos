@@ -94,13 +94,19 @@ label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mute
     <tbody id="history"><tr><td colspan="6" class="empty">Cargando…</td></tr></tbody>
   </table>
 </div>
+<script src="/supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="/supabase-client.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { credentials: 'same-origin', ...opts });
+  const token = await window.regalitosSupabase.getAccessToken();
+  const headers = { ...(opts.headers || {}) };
+  if (token) headers.authorization = 'Bearer ' + token;
+  const r = await fetch(path, { credentials: 'same-origin', ...opts, headers });
   if (r.status === 401) { location.href = '/login'; return null; }
   if (r.status === 204) return null;
   const j = await r.json().catch(() => null);
@@ -160,10 +166,10 @@ $('#users').addEventListener('click', async (e) => {
       });
     } else if (btn.dataset.action === 'reset') {
       const email = btn.closest('tr').querySelector('td').textContent.trim();
-      if (!confirm('¿Crear un enlace para que ' + email + ' elija una contraseña nueva? Vale 24 horas.')) return;
+      if (!confirm('¿Crear un enlace para que ' + email + ' elija una contraseña nueva? Su validez depende de la configuración de Supabase Auth.')) return;
       const r = await api('/api/admin/users/' + id + '/reset-link', { method: 'POST' });
       try { await navigator.clipboard.writeText(r.link); } catch {}
-      prompt('Pasale este enlace a ' + email + ' (WhatsApp, en persona). Vale 24 horas y una sola vez.' +
+      prompt('Pasale este enlace a ' + email + ' (WhatsApp, en persona). Su validez depende de Supabase Auth.' +
              '\nYa quedó copiado:', r.link);
       return;
     } else if (btn.dataset.action === 'role') {

@@ -1,0 +1,18 @@
+{
+  "name": "regalitos-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0"
+  }
+}

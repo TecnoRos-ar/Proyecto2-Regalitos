@@ -1,103 +1,83 @@
-# Regalitos Argentinos — Backend
+# Regalitos — backend Express
 
-Backend C++20 (Crow + libpqxx) + PostgreSQL 16.
+El servidor activo es Express sobre Node.js 20+ y usa Supabase Auth, Postgres y Storage.
+El código C++ queda en el repositorio como legado; Docker y las instrucciones de inicio
+ya no lo ejecutan.
 
-## Requisitos
-- CMake >= 3.20
-- vcpkg (exportá VCPKG_ROOT)
-- Docker + Docker Compose
-- g++ >= 11 (o clang >= 14)
+## Inicio local (Windows PowerShell)
 
-## Arranque rápido
+1. Copia `.env.example` a `.env` y completa `SUPABASE_SECRET_KEY` localmente. El `.env`
+   está ignorado por Git. No pegues ni publiques la clave `sb_secret_...`.
+2. Desde `backend/`, instala dependencias y levanta Express:
 
-    docker compose up -d
-    cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
-    cmake --build build -j
-    cp .env.example .env   # y completá JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
-    set -a; . ./.env; set +a
-    ./build/regalitos
+       npm install
+       npm start
 
-Prueba:   curl -s http://localhost:8080/health
+3. Abre `http://localhost:8080`. `GET /health` confirma que Express está activo.
 
-`docker compose up` aplica las migraciones solo al crear la base. En una base ya creada,
-las migraciones nuevas se aplican a mano, por ejemplo:
+La URL y publishable key también se mantienen en `public/supabase-config.js` porque el
+navegador usa Supabase Auth directamente. La clave secreta solo se lee desde el entorno
+del servidor; habilita administración de usuarios y las rutas protegidas.
 
-    psql "$DATABASE_URL" -f migrations/003_session_version.sql
-    psql "$DATABASE_URL" -f migrations/004_password_reset.sql
+## Configuración de Supabase
 
-La imagen (`Dockerfile`) las aplica sola al arrancar.
+1. Ejecuta en SQL Editor, en orden:
+   - `../supabase/migrations/202612150001_shared_app_state.sql`
+   - `../supabase/migrations/202612150002_express_backend.sql`
+2. Crea el primer administrador desde SQL Editor después de registrar su cuenta:
 
-## Endpoints
-- GET    /health
-- GET    /api/materials
-- POST   /api/materials
-- PUT    /api/materials/:id
-- GET    /api/products
-- POST   /api/products
-- POST   /api/production    { product_id, quantity }
-- GET    /api/movements
-- GET    /api/state, PUT /api/state   (estado de la app web)
-- POST   /api/photos (cuerpo: JPEG de hasta 600 KB) → { id }; GET /api/photos/:id. Fotos de las pulseras;
-  el estado guarda solo el id. La página achica la imagen antes de subirla.
-- Auth (correo y contraseña): /api/auth/login, /api/auth/logout, /api/auth/me
-- Recuperación de contraseña **sin servicios externos**:
-  - Código personal: al primer ingreso, POST /api/auth/login devuelve `recovery_code` (se muestra una sola vez;
-    se guarda solo su hash). En /forgot: POST /api/auth/password/recover { email, code, password }. El código
-    sirve una vez (al próximo ingreso se entrega otro). En /account: POST /api/auth/recovery-code
-    { current_password } genera uno nuevo. Intentos fallidos: mismo tope por cuenta y conexión que el login.
-  - Enlace del admin: en /admin, "Enlace de contraseña" → POST /api/admin/users/:id/reset-link (24 h, un uso).
-  - Opcional, con correo configurado: POST /api/auth/password/forgot { email } manda el enlace por mail
-    (GET /api/auth/options dice si hay correo). Página /reset para los dos enlaces.
-- Admin: /api/admin/users (GET/POST), /api/admin/users/:id (PUT/DELETE)
-- Registro: POST /api/auth/register { email, password, name? } → la cuenta (employee) se puede usar
-  enseguida, sin confirmar el correo. Página /register. `ALLOW_REGISTRATION=false` lo apaga.
-- Cambio de contraseña: POST /api/auth/password/change { current_password, new_password }
-  (con sesión). Cierra las demás sesiones. Página /account.
-- Historial del estado (admin): GET /api/state/history, POST /api/state/history/:id/restore
+       UPDATE public.profiles AS p
+       SET role = 'admin'
+       FROM auth.users AS u
+       WHERE p.id = u.id AND lower(u.email) = lower('tu-correo@ejemplo.com');
 
-## La página
-- Abre en Materia prima. En cada material, "Compré más" suma al stock (y actualiza el costo si se pone lo pagado);
-  armar pulseras lo resta.
-- Redondeo del precio: hacia arriba o hacia abajo, de a $50, o sin redondear. Cuando el redondeo cambia el
-  precio, debajo se muestra el valor sin redondear.
-- Los campos de contraseña tienen un ojito para ver lo que se escribe.
-- Cada pulsera puede llevar una foto y tiene su cantidad de terminadas. "Descontar del stock"
-  baja la materia prima y suma las pulseras armadas; la pestaña **Stock** las lista con su cantidad.
-- Golondrina (botón con forma de pulsera): avisa lo pendiente y anota por el usuario las pulseras
-  armadas, las vendidas, las compras de material y las altas. No usa servicios externos.
+3. En Authentication → URL Configuration, establece el dominio como Site URL e incluye
+   `/reset` entre los redirect URLs.
+4. Crea/configura plantillas de correo de Auth para confirmación y recuperación.
+5. Configura `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SECRET_KEY` en el
+   entorno del servicio Express. Nunca expongas la clave secreta en `public/`.
+   Si el servicio está detrás de un proxy HTTPS, configura también `TRUST_PROXY=1`.
 
-## Permisos
-| Acción | admin | employee |
-|---|---|---|
-| Ver y editar materiales/productos, producir | sí | sí |
-| Borrar materiales o productos (en /api/state o DELETE /api/materials/:id) | sí | sí |
-| Usuarios, aprobar registros, historial y restaurar | sí | no |
+El cliente del servidor verifica cada bearer token contra Supabase Auth y comprueba el
+perfil/estado del usuario. La clave secreta se usa solo desde Express para las tareas
+administrativas y operaciones del API. El estado compartido del frontend conserva RLS.
 
-## Producción
-- `APP_ENV=production`: el servidor no arranca si `JWT_SECRET` es de ejemplo o corto, si la
-  base usa la clave de ejemplo, si `APP_URL` no es `https://`, o si al crear el admin
-  `ADMIN_PASSWORD` es la de ejemplo o tiene menos de 12 caracteres.
-- HTTPS: lo da la plataforma (Render) o un proxy delante (Caddy/Nginx). Con `APP_URL=https://…`
-  la cookie de sesión lleva `Secure`.
-- Proxy: los topes por conexión (registro, recuperación) usan la IP de la conexión. Detrás de un
-  proxy de confianza hay que poner `TRUST_PROXY=1`: entonces se toma la última dirección de
-  `X-Forwarded-For` (la que agrega el proxy). En Render se activa solo.
-- Correo: `MAIL_PROVIDER` (resend|brevo|smtp), `MAIL_API_KEY`, `MAIL_FROM`. Con Gmail: `MAIL_PROVIDER=smtp`,
-  `MAIL_FROM=Regalitos <cuenta@gmail.com>` y en `MAIL_API_KEY` la contraseña de aplicación de esa cuenta.
-  `MAIL_PROVIDER=log` escribe el enlace de recuperación en la salida (solo pruebas locales).
-- Migraciones: la imagen las aplica al arrancar. Sin imagen: `DATABASE_URL=… scripts/migrate.sh`.
-- Respaldo: `scripts/backup.sh` (pg_dump, guarda 14 días). Ejemplo de cron en el script.
-  Además, cada guardado del estado deja la versión anterior en `state_history` (últimas 500).
+## API
+
+- `GET /health`
+- `GET /api/auth/me`, `GET /api/auth/options`, `POST /api/auth/register`
+- `POST /api/auth/password/forgot`
+- `GET/PUT /api/state`; historial admin en `/api/state/history`
+- CRUD de `/api/materials`; lectura/creación de `/api/products`
+- `POST /api/production`, `GET /api/movements`
+- `POST /api/photos`, `GET /api/photos/:id`
+- Administración admin: `/api/admin/users`
+
+Las rutas de administración requieren `Authorization: Bearer <access_token>` y rol admin.
+Las fotos usan una cookie HttpOnly de alcance limitado que el cliente sincroniza para
+que los elementos `<img>` puedan cargarse con autenticación.
+
+## Docker
+
+Con `backend/.env` configurado, desde esa carpeta:
+
+    docker compose up --build
+
+La imagen solo ejecuta Express; no aplica las migraciones automáticamente. La app usa
+Supabase alojado, no el PostgreSQL local del antiguo backend.
+
+## Transición de datos
+
+Las migraciones C++ en `backend/migrations/` no se ejecutan en Supabase. Los usuarios,
+hashes de contraseña, materiales, recetas, movimientos y fotos de PostgreSQL antiguo
+no se importan automáticamente. Exporta y valida los datos antes de retirar la base
+anterior. Las cuentas deben autenticarse con Supabase Auth; configura roles en
+`public.profiles`.
 
 ## Pruebas
-- Unitarias: `./build/tests`
-- De punta a punta (backend levantado sobre una base vacía, con `COOKIE_SECURE=1`):
-  servidor con `TRUST_PROXY=1 MAIL_PROVIDER=log` y su salida en un archivo:
-  `BASE=http://127.0.0.1:8080 ADMIN_EMAIL=… ADMIN_PASSWORD=… SERVER_LOG=salida.log python3 -I tests/e2e_cuentas.py`
-- En el navegador: `PLAYWRIGHT=… SERVER_LOG=salida.log BASE=… ADMIN_EMAIL=… ADMIN_PASSWORD=… node tests/e2e_navegador.cjs`
 
-Todas las rutas /api/* (salvo login, register y password) requieren sesión.
-La recuperación de contraseña usa APP_URL y, para enviar el correo, MAIL_PROVIDER (resend, brevo o smtp para Gmail), MAIL_API_KEY y MAIL_FROM. Sin esas tres no se envía correo y el enlace no se escribe en ningún lado
-(solo con `MAIL_PROVIDER=log` sale por la salida del servidor, para pruebas).
-Tras 5 contraseñas erróneas para una cuenta desde una misma conexión, esa conexión espera 15 minutos
-(el dueño sigue entrando desde la suya); una conexión con 30 fallos en 15 minutos también espera.
+    npm test
+    node tests/test_supabase_client.cjs
+
+Los tests locales no requieren credenciales. Para verificar login, RLS, RPCs, correo y
+Storage se necesitan las migraciones aplicadas y variables locales válidas.

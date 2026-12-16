@@ -1,3 +1,5 @@
+// LEGACY: prueba en el navegador el login propio del backend C++ y sus endpoints.
+// No valida el cliente Supabase que ahora usa backend/public/.
 // Prueba en el navegador: registro, login simple, guardado con
 // reintento ante una caída de red (REG-HAL-09), rechazo por permisos, cambio y recuperación
 // de contraseña.
