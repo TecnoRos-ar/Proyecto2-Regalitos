@@ -11,7 +11,7 @@ const source = fs.readFileSync(
 function createHarness(configured = true) {
   const calls = [];
   let session = null;
-  let sharedState = null;
+  const shared = { row: null };
   const user = { id: 'user-1', email: 'taller@example.com' };
   const client = {
     auth: {
@@ -37,27 +37,35 @@ function createHarness(configured = true) {
         return { data: { user }, error: null };
       }
     },
-    from: (table) => ({
-      select: (columns) => {
-        calls.push(['select', table, columns]);
-        return {
-          eq: (column, value) => {
-            calls.push(['eq', column, value]);
-            return {
-              maybeSingle: async () => ({
-                data: sharedState === null ? null : { data: sharedState },
-                error: null
-              })
-            };
-          }
-        };
-      },
-      upsert: async (row, options) => {
-        calls.push(['upsert', table, row, options]);
-        sharedState = row.data;
-        return { data: null, error: null };
-      }
-    })
+    // Imita la tabla app_state: una sola fila, con su marca de último guardado (updated_at).
+    from: (table) => {
+      const filters = {};
+      let op = 'select';
+      let payload = null;
+      const run = async () => {
+        if (op === 'select') {
+          return { data: shared.row, error: null };
+        }
+        if (op === 'insert') {
+          if (shared.row) return { data: null, error: { code: '23505', message: 'duplicate key' } };
+          shared.row = { ...payload };
+          return { data: [{ updated_at: shared.row.updated_at }], error: null };
+        }
+        const matches = shared.row && Object.keys(filters).every((key) => shared.row[key] === filters[key]);
+        if (!matches) return { data: [], error: null };
+        shared.row = { ...shared.row, ...payload };
+        return { data: [{ updated_at: shared.row.updated_at }], error: null };
+      };
+      const builder = {
+        select: (columns) => { calls.push(['select', table, columns]); return builder; },
+        eq: (column, value) => { calls.push(['eq', column, value]); filters[column] = value; return builder; },
+        insert: (row) => { calls.push(['insert', table, row]); op = 'insert'; payload = row; return builder; },
+        update: (row) => { calls.push(['update', table, row]); op = 'update'; payload = row; return builder; },
+        maybeSingle: run,
+        then: (resolve, reject) => run().then(resolve, reject)
+      };
+      return builder;
+    }
   };
   const window = {
     REGALITOS_SUPABASE_CONFIG: configured ? {
@@ -76,23 +84,43 @@ function createHarness(configured = true) {
     location: { origin: 'https://regalitos.example' },
     fetch: async () => ({ ok: true, json: async () => ({}) })
   });
-  return { api: window.regalitosSupabase, calls, user };
+  return { api: window.regalitosSupabase, calls, user, shared };
 }
 
 async function main() {
-  const { api, calls, user } = createHarness();
+  const { api, calls, user, shared } = createHarness();
   assert.equal(await api.getUser(), null);
 
   const login = await api.signIn('taller@example.com', 'password123');
   assert.equal(login.user.email, user.email);
   assert.equal((await api.getUser()).id, user.id);
 
+  // Sin datos todavía: no hay versión y el primer guardado crea la fila.
   assert.equal(await api.getSharedState(), null);
-  const state = { materiales: [], productos: [], config: {} };
-  await api.saveSharedState(state);
-  assert.deepEqual(calls.find((call) => call[0] === 'upsert')[2].data, state);
-  assert.equal(calls.find((call) => call[0] === 'upsert')[2].updated_by, user.id);
+  assert.deepEqual({ ...(await api.fetchSharedState()) }, { data: null, version: null });
+  const state = { materiales: [], productos: [{ id: 'p1', stock: 3 }], config: {} };
+  const v1 = await api.saveSharedState(state, null);
+  assert.deepEqual(calls.find((call) => call[0] === 'insert')[2].data, state);
+  assert.equal(calls.find((call) => call[0] === 'insert')[2].updated_by, user.id);
   assert.deepEqual(await api.getSharedState(), state);
+  assert.equal((await api.fetchSharedState()).version, v1);
+  assert.equal(await api.getSharedVersion(), v1);
+
+  // Dos dispositivos leyeron la versión v1. El primero vende 2 y guarda: entra.
+  const web = { materiales: [], productos: [{ id: 'p1', stock: 1 }], config: {} };
+  const v2 = await api.saveSharedState(web, v1);
+  assert.notEqual(v2, v1);
+  // El segundo todavía tiene v1 a la vista: su guardado NO pisa al primero.
+  const celular = { materiales: [], productos: [{ id: 'p1', stock: 2 }], config: {} };
+  await assert.rejects(api.saveSharedState(celular, v1), (error) => error.conflict === true && error.status === 409);
+  assert.deepEqual(await api.getSharedState(), web);
+  // Con la versión al día sí guarda.
+  const v3 = await api.saveSharedState({ materiales: [], productos: [{ id: 'p1', stock: 0 }], config: {} }, v2);
+  assert.equal(shared.row.data.productos[0].stock, 0);
+  assert.equal(await api.getSharedVersion(), v3);
+  // Crear la fila cuando otro ya la creó también es un conflicto, no un pisotón.
+  await assert.rejects(api.saveSharedState(celular, null), (error) => error.conflict === true);
+  assert.equal(shared.row.data.productos[0].stock, 0);
 
   const unconfigured = createHarness(false);
   await assert.rejects(
