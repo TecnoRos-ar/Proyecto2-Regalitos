@@ -1,4 +1,58 @@
-<!doctype html><html lang="es-AR"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="es-AR"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+/* Lo esencial primero: el detalle se despliega al tocar */
+.mtog{display:none}
+.mtag{display:none}
+.pcard{gap:0}
+.pcard .pbody{display:flex; flex-direction:column; gap:inherit; padding-top:18px; margin-top:16px; border-top:1px solid var(--line)}
+.pcard .pbody[hidden]{display:none}
+.card.pcard{gap:0}
+.card.pcard .pbody{gap:22px}
+.psum{display:flex; align-items:center; gap:12px; width:100%; min-width:0; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.psum:focus-visible{outline:2px solid var(--accent); outline-offset:6px; border-radius:10px}
+.psum .pst{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.psum .pst strong{font:700 17px/1.25 var(--f-display); overflow-wrap:anywhere}
+.psum .pst small{color:var(--muted); font-size:13px; overflow-wrap:anywhere}
+.psum .psl{flex:1; display:none; color:var(--muted); font-size:14px}
+.psum .psp{flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:1px}
+.psum .psp small{font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+.psum .psp b{font:700 17px var(--f-display); white-space:nowrap}
+.psum > .ico, .mtog .ico{color:var(--muted); transition:transform .15s}
+.pcard.open .psum > .ico, tr.open .mtog .ico{transform:rotate(180deg)}
+.pcard.open .psum .psi{display:none}
+.pcard.open .psum .psl{display:block}
+.pfind{display:flex}
+.pfind .search{max-width:420px}
+.pfind .search input{background:var(--surface); border-color:var(--line)}
+.phint{font-size:13px; margin:-6px 0 0}
+@media (prefers-reduced-motion:reduce){ .psum > .ico, .mtog .ico{transition:none} }
+@media (max-width:760px){
+  /* El buscador queda a la vista al bajar por la lista */
+  section.card.list{overflow:visible}
+  .lhead{position:sticky; top:0; z-index:6; background:var(--surface); border-radius:18px 18px 0 0; box-shadow:0 1px 0 var(--line)}
+  .lfoot{border-radius:0 0 18px 18px}
+  .pfind{position:sticky; top:0; z-index:6; background:var(--bg); padding:8px 0; margin:-8px 0}
+  .pfind .search{max-width:none}
+  /* Material: nombre, descripción y precio; el resto al tocar */
+  .mtable tr{grid-template-columns:1fr; gap:6px 12px; padding:14px 16px; cursor:pointer; align-items:start}
+  .mtable tr[hidden]{display:none}
+  .mtable td[data-th="Material"]{grid-column:1; position:static}
+  .mtable td[data-th="Precio por unidad"]{grid-column:1; grid-row:2; font-weight:600}
+  .mtable td[data-th="Precio por unidad"]::before{display:none}
+  .mtable tr{position:relative}
+  .mtable td[data-th="Material"]{display:block; padding-right:44px}
+  .mtable td[data-th="Material"] .mtog{display:grid; place-items:center; position:absolute; right:8px; top:8px; width:44px; height:44px; border:0; background:none; border-radius:10px; cursor:pointer}
+  .mtable .mtag{display:inline-block; margin-top:6px}
+  .mtable td[data-th="Stock actual"] .tag{display:none}
+  .mtable tr:not(.open) td[data-th="Categoría"], .mtable tr:not(.open) td[data-th="Stock actual"],
+  .mtable tr:not(.open) td[data-th="Valor del stock"], .mtable tr:not(.open) td.acts{display:none}
+  .mtable tr.open{grid-template-columns:1fr 1fr; gap:10px 12px}
+  .mtable tr.open td[data-th="Material"]{grid-column:1 / -1}
+  .mtable tr.open td[data-th="Precio por unidad"]{grid-column:auto; grid-row:auto; font-weight:400}
+  .mtable tr.open td[data-th="Precio por unidad"]::before{display:block}
+  .psum .sthumb{width:44px; height:44px}
+  .psum .pst strong, .psum .psp b{font-size:16px}
+}
+</style></head><body>
 <div id="auth-gate" style="position:fixed;inset:0;background:#F4F6FB;display:grid;place-items:center;z-index:9999;color:#5B6480;font:15px system-ui">Verificando sesión…</div>
 <title>Regalitos Argentinos</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -349,7 +403,19 @@ header.top{background:var(--surface); border:1px solid var(--line); border-radiu
 /* Indicadores */
 .kpis{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px}
 .kpi{display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--panel); border:1px solid transparent; border-radius:14px; padding:14px 18px; min-width:0}
-.kpi > div{display:flex; flex-direction:column; gap:2px; min-width:0}
+.kpi > div, .kpi > .kv{display:flex; flex-direction:column; gap:2px; min-width:0}
+button.kpi{font:inherit; text-align:left; cursor:pointer; width:100%; -webkit-tap-highlight-color:transparent}
+button.kpi:hover{box-shadow:0 0 0 2px var(--warn)}
+button.kpi:focus-visible{outline:2px solid var(--warn); outline-offset:2px}
+.kpi .khint{font-size:12px; text-decoration:underline}
+/* Ventana con los materiales en poco stock */
+.lowlist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column}
+.lowlist li{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--line)}
+.lowlist li:first-child{border-top:0}
+.lowlist div{min-width:0}
+.lowlist strong{display:block; font:700 15px var(--f-display); overflow-wrap:anywhere}
+.lowlist small{display:block; color:var(--warn); font-size:13px; font-weight:600}
+.lowlist .btn{flex:none; padding:8px 12px; font-size:13px}
 .kpi span{font-size:13px; color:var(--muted)}
 .kpi strong{font:700 22px var(--f-display); overflow-wrap:anywhere}
 .kpi strong.largo{font-size:17px}
@@ -482,7 +548,8 @@ body.modal-open{overflow:hidden}
   var CAT_POR_TIPO = {m:'Hilos', un:'Cuentas', g:'Dijes y terminales'};
   var MAXDESC = 120;
   var S = blank();
-  var loaded = false, tab = 'pulseras', outs = {}, pendingFocus = null, mQuery = '';
+  var loaded = false, tab = 'pulseras', outs = {}, pendingFocus = null, mQuery = '', pQuery = '';
+  var mOpen = {}, pOpen = {};   // qué materiales (en celular) y qué pulseras tienen el detalle desplegado
 
   function blank(){ return {materiales:[], productos:[], config:{redondeo:50, redondeoDir:'arriba', margenDefault:100}, ejemplo:false}; }
   function normalize(raw){
@@ -610,6 +677,7 @@ body.modal-open{overflow:hidden}
 
   /* ---------- guardado ---------- */
   var dbDoc = null, saving = false, dirty = false, saveTimer = null, lastCanon = '';
+  var version = null;   // versión de los datos que este dispositivo tiene a la vista (ver saveSharedState)
   function setStatus(text, cls){ statusEl.textContent = text; statusEl.className = cls || ''; }
   function persisted(){ return {materiales:S.materiales, productos:S.productos, config:S.config, ejemplo:S.ejemplo}; }
   function canon(v){
@@ -634,11 +702,17 @@ body.modal-open{overflow:hidden}
       retryDelay = 0;
       try{ localStorage.removeItem(LS + '-pendiente'); }catch(_){}
     }catch(e){
-      if(e && e.status >= 400 && e.status < 500){
+      if(e && e.conflict){
+        // Otro dispositivo guardó en el medio. No se pisa nada: se traen sus datos y se avisa.
+        dirty = false;
+        try{ adoptar(await fetchServer()); }catch(_){}
+        setStatus('Guardado', 'ok');
+        avisoConflicto();
+      } else if(e && e.status >= 400 && e.status < 500){
         // Rechazo definitivo (permiso o dato inválido): avisar y volver a lo guardado.
         dirty = false;
         setStatus('No se guardó: ' + e.message + '. Se recargan los datos guardados.', 'err');
-        try{ var fresh = await fetchServer(); if(fresh){ lastCanon = canon(fresh); S = normalize(fresh); render(); } }catch(_){}
+        try{ adoptar(await fetchServer()); }catch(_){}
       } else {
         // REG-HAL-09: falla de red o del servidor. El cambio no se pierde: se reintenta.
         dirty = true;
@@ -665,38 +739,70 @@ body.modal-open{overflow:hidden}
 
   var serverDoc = {
     set: async function(data){
-      await window.regalitosSupabase.saveSharedState(data);
+      version = await window.regalitosSupabase.saveSharedState(data, version);
     }
   };
+  // Devuelve {data, version}: los datos del taller y la marca de su último guardado.
   async function fetchServer(){
-    return window.regalitosSupabase.getSharedState();
+    return window.regalitosSupabase.fetchSharedState();
+  }
+  // Pone en pantalla lo que vino del servidor.
+  function adoptar(fresh){
+    if(!fresh || !fresh.data) return false;
+    version = fresh.version;
+    var cambio = canon(fresh.data) !== lastCanon;
+    if(cambio){ lastCanon = canon(fresh.data); S = normalize(fresh.data); render(); }
+    return cambio;
+  }
+  function avisoConflicto(){
+    if(typeof closeModal === 'function') closeModal(true);
+    openModal('<div class="cbox"><div class="cico">' + ico('info') + '</div><h3 id="m-title">Los datos cambiaron desde otro dispositivo</h3>' +
+      '<p class="muted">Mientras hacías este cambio, alguien guardó otra cosa desde otro teléfono o computadora. Para no pisar esos datos, tu último cambio no se guardó.</p>' +
+      '<p class="muted">Ya actualicé la pantalla con lo último. Revisá los números y volvé a hacer el cambio.</p>' +
+      '<div class="row"><button type="button" class="btn primary" data-m="close">Entendido</button></div></div>', true);
+  }
+  // ¿La persona está en medio de algo? Entonces no se le cambia la pantalla.
+  function ocupado(){
+    var el = document.activeElement, tag = el && el.tagName;
+    return dirty || saving || !modalEl.hidden || gTask ||
+      ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && (app.contains(el) || gPanel.contains(el)));
+  }
+  // Trae los cambios hechos desde otro dispositivo. Consulta primero solo la versión, que es liviano.
+  var refrescando = false;
+  async function refrescar(){
+    if(!dbDoc || refrescando || document.visibilityState !== 'visible' || ocupado()) return;
+    refrescando = true;
+    try{
+      var v = await window.regalitosSupabase.getSharedVersion();
+      if(v !== version && !ocupado()){
+        var fresh = await fetchServer();
+        if(!ocupado() && adoptar(fresh)) toast('Se actualizaron los datos con cambios de otro dispositivo.');
+      }
+    }catch(e){}
+    refrescando = false;
   }
   async function init(){
     render();
-    var raw;
-    try{ raw = await fetchServer(); }catch(e){ loadLocal(); setStatus('Sin conexión al servidor: guardando solo en este navegador', 'err'); return; }
-    if(raw === undefined) return;
+    var fresh;
+    try{ fresh = await fetchServer(); }catch(e){ loadLocal(); setStatus('Sin conexión al servidor: guardando solo en este navegador', 'err'); return; }
     dbDoc = serverDoc;
-    if(raw === null){
+    version = fresh.version;
+    if(fresh.data === null){
       // Primera vez: migrar lo que hubiera en este navegador al servidor.
       var local = null;
       try{ local = JSON.parse(localStorage.getItem(LS) || 'null'); }catch(e){}
       S = normalize(local); loaded = true; render();
       if(local) save(); else setStatus('Guardado', 'ok');
     } else {
-      lastCanon = canon(raw); S = normalize(raw); loaded = true;
+      lastCanon = canon(fresh.data); S = normalize(fresh.data); loaded = true;
       setStatus('Guardado', 'ok'); render();
     }
-    // Traer cambios hechos desde otro dispositivo al volver a la pestaña.
-    document.addEventListener('visibilitychange', async function(){
-      if(document.visibilityState !== 'visible' || dirty || saving) return;
-      try{
-        var fresh = await fetchServer();
-        if(fresh && !dirty && !saving && canon(fresh) !== lastCanon){
-          lastCanon = canon(fresh); S = normalize(fresh); render();
-        }
-      }catch(e){}
-    });
+    // Dos dispositivos a la vez: cada uno trae los cambios del otro al volver a la pestaña,
+    // al recuperar el foco y, mientras está a la vista, cada pocos segundos.
+    document.addEventListener('visibilitychange', refrescar);
+    window.addEventListener('focus', refrescar);
+    window.addEventListener('pageshow', refrescar);
+    setInterval(refrescar, 8000);
   }
 
   /* ---------- vistas ---------- */
@@ -713,6 +819,7 @@ body.modal-open{overflow:hidden}
 
   /* ---------- íconos ---------- */
   var ICO = {
+    chev:'<path d="m6 9 6 6 6-6"/>',
     edit:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
     trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
@@ -733,8 +840,11 @@ body.modal-open{overflow:hidden}
 
   function matRow(m){
     var zero = sinStock(m), low = pocoStock(m), n = esc(nombreM(m)), d = ' data-id="' + m.id + '"';
-    return '<tr data-mid="' + m.id + '" class="' + (zero ? 'zero' : low ? 'low' : '') + '" data-q="' + esc(llano(m.nombre + ' ' + m.descripcion + ' ' + m.categoria)) + '">' +
-      '<td data-th="Material"><strong>' + n + '</strong>' + (m.descripcion ? '<small>' + esc(m.descripcion) + '</small>' : '') + '</td>' +
+    var ab = !!mOpen[m.id];
+    return '<tr data-mid="' + m.id + '" class="' + (zero ? 'zero' : low ? 'low' : '') + (ab ? ' open' : '') + '" data-q="' + esc(llano(m.nombre + ' ' + m.descripcion + ' ' + m.categoria)) + '">' +
+      '<td data-th="Material"><strong>' + n + '</strong>' + (m.descripcion ? '<small>' + esc(m.descripcion) + '</small>' : '') +
+        (zero ? '<span class="tag off mtag">Sin stock</span>' : low ? '<span class="tag warn mtag">Poco stock</span>' : '') +
+        '<button type="button" class="mtog" data-a="tog-m"' + d + ' aria-expanded="' + ab + '" aria-label="Ver u ocultar el detalle de ' + n + '">' + ico('chev') + '</button></td>' +
       '<td data-th="Categoría"><span class="cat">' + esc(m.categoria) + '</span></td>' +
       '<td data-th="Stock actual" class="num"><span class="stk">' + qty(m.stock) + ' ' + uLong(m) + '</span>' +
         (zero ? '<span class="tag off">Sin stock</span>' : low ? '<span class="tag warn">Poco stock</span>' : '') + '</td>' +
@@ -752,7 +862,10 @@ body.modal-open{overflow:hidden}
     h += '<div class="kpis">' +
       '<div class="kpi"><div><span>Valor total del stock</span><strong data-out="msum"></strong></div><i>' + ico('wallet') + '</i></div>' +
       '<div class="kpi"><div><span>Materiales cargados</span><strong data-out="mcount">' + hay + '</strong></div><i>' + ico('boxes') + '</i></div>' +
-      '<div class="kpi' + (low ? ' alert' : '') + '"><div><span>Poco stock</span><strong data-out="mlow">' + (low ? low + (low === 1 ? ' material' : ' materiales') : '0') + '</strong></div><i>' + ico('alert') + '</i></div></div>';
+      // Con materiales en poco stock, el indicador es un botón: al tocarlo muestra cuáles son.
+      (low ? '<button type="button" class="kpi alert" data-a="low-list" aria-haspopup="dialog" title="Ver cuáles son">' : '<div class="kpi">') +
+      '<span class="kv"><span>Poco stock</span><strong data-out="mlow">' + (low ? low + (low === 1 ? ' material' : ' materiales') : '0') + '</strong>' +
+      (low ? '<span class="khint">Tocá para ver cuáles</span>' : '') + '</span><i>' + ico('alert') + '</i>' + (low ? '</button>' : '</div>') + '</div>';
     if(!hay){
       h += '<div class="empty"><p>Todavía no cargaste materia prima. Empezá con el hilo, las mostacillas y los dijes.</p><button class="btn primary" data-a="add-m">+ Agregar el primero</button></div>';
     } else {
@@ -770,8 +883,27 @@ body.modal-open{overflow:hidden}
     Array.prototype.forEach.call(app.querySelectorAll('.mtable tbody tr'), function(tr){
       var ok = !q || tr.getAttribute('data-q').indexOf(q) >= 0; tr.hidden = !ok; if(ok) n++;
     });
-    var nr = app.querySelector('.nores'); if(nr) nr.hidden = n > 0;
+    var nr = app.querySelector('.nores:not(.pnores)'); if(nr) nr.hidden = n > 0;
+    var qp = llano(pQuery.trim()), np = 0;
+    Array.prototype.forEach.call(app.querySelectorAll('.pcard'), function(c){
+      var ok = !qp || c.getAttribute('data-q').indexOf(qp) >= 0; c.hidden = !ok; if(ok) np++;
+    });
+    var pr = app.querySelector('.pnores'); if(pr) pr.hidden = np > 0;
   }
+  // Despliega u oculta el detalle sin redibujar la pantalla.
+  function verMat(tr, ab){
+    var id = tr.getAttribute('data-mid'); if(ab) mOpen[id] = true; else delete mOpen[id];
+    tr.classList.toggle('open', ab);
+    var b = tr.querySelector('.mtog'); if(b) b.setAttribute('aria-expanded', ab);
+  }
+  function verPul(card, ab){
+    var id = card.getAttribute('data-pid'); if(ab) pOpen[id] = true; else delete pOpen[id];
+    card.classList.toggle('open', ab);
+    card.querySelector('.psum').setAttribute('aria-expanded', ab);
+    card.querySelector('.pbody').hidden = !ab;
+    if(ab) Array.prototype.forEach.call(card.querySelectorAll('textarea.pname'), crecer);
+  }
+  var angosto = window.matchMedia('(max-width:760px)');
 
   function matOptions(sel){
     var found = !!byId(S.materiales, sel);
@@ -799,7 +931,15 @@ body.modal-open{overflow:hidden}
         '<small class="istock" data-out="ist:' + p.id + ':' + i + '"></small></div>';
     }).join('');
     var dd = 'data-k="p" data-id="' + p.id + '"';
-    return '<article class="card">' +
+    var ab = !!pOpen[p.id], np = esc(p.nombre || 'Pulsera sin nombre');
+    return '<article class="card pcard' + (ab ? ' open' : '') + '" data-pid="' + p.id + '" data-q="' + esc(llano((p.nombre || '') + ' ' + (p.descripcion || ''))) + '">' +
+      // Lo esencial: foto, nombre, descripción y precio. El resto se despliega al tocar.
+      '<button type="button" class="psum" data-a="tog-p" data-id="' + p.id + '" aria-expanded="' + ab + '">' +
+        '<span class="sthumb psi">' + (p.foto ? '<img alt="" src="' + esc(fotoSrc(p.foto)) + '">' : '<span aria-hidden="true">○</span>') + '</span>' +
+        '<span class="pst psi"><strong>' + np + '</strong>' + (p.descripcion ? '<small>' + esc(p.descripcion) + '</small>' : '') + '</span>' +
+        '<span class="psl">Ocultar detalle</span>' +
+        '<span class="psp"><small>Precio</small><b data-out="psp:' + p.id + '"></b></span>' + ico('chev') + '</button>' +
+      '<div class="pbody"' + (ab ? '' : ' hidden') + '>' +
       '<div class="phead">' + fotoBox(p) + '<div class="pinfo"><textarea class="pname" rows="1" aria-label="Nombre de la pulsera" ' + dd + ' data-f="nombre" maxlength="60" placeholder="Nombre de la pulsera">' + esc(p.nombre) + '</textarea>' +
         '<input class="pdesc" aria-label="Descripción de la pulsera" ' + dd + ' data-f="descripcion" maxlength="' + MAXDESC + '" value="' + esc(p.descripcion || '') + '" placeholder="Descripción (opcional)"></div></div>' +
       '<div class="cols">' +
@@ -821,7 +961,7 @@ body.modal-open{overflow:hidden}
           '<div class="prod"><label class="f">Armé (pulseras)<input type="text" class="num" inputmode="numeric" value="1" data-nid="' + p.id + '"></label><button class="btn" data-a="produce" data-id="' + p.id + '">Descontar del stock</button></div>' +
           '<p class="msg" role="status" data-out="pmsg:' + p.id + '" hidden></p>' +
         '</section></div>' +
-      '<div class="mfoot"><button class="linkbtn" data-a="del-p" data-id="' + p.id + '">Borrar pulsera</button></div></article>';
+      '<div class="mfoot"><button class="linkbtn" data-a="del-p" data-id="' + p.id + '">Borrar pulsera</button></div></div></article>';
   }
   function prodsView(){
     var h = '<div class="bar"><div><h2>Pulseras</h2><p class="sub">Elegí qué materiales lleva cada pulsera y la ganancia: el costo y el precio se calculan solos.</p></div>' +
@@ -834,7 +974,10 @@ body.modal-open{overflow:hidden}
     if(!S.productos.length){
       h += '<div class="empty"><p>Todavía no armaste ninguna pulsera.</p><button class="btn primary" data-a="add-p">+ Crear la primera</button></div>';
     } else {
-      h += S.productos.map(prodCard).join('');
+      h += '<div class="pfind"><label class="search">' + ico('search') + '<input type="search" id="p-search" placeholder="Buscar pulsera" aria-label="Buscar pulsera" value="' + esc(pQuery) + '"></label></div>' +
+        '<p class="muted phint">Tocá una pulsera para ver y cambiar sus materiales, el costo y la ganancia.</p>' +
+        S.productos.map(prodCard).join('') +
+        '<p class="nores pnores muted" hidden>No hay pulseras que coincidan con la búsqueda.</p>';
     }
     return h;
   }
@@ -887,6 +1030,7 @@ body.modal-open{overflow:hidden}
     crecerTodos();
     if(pendingFocus){
       var el = app.querySelector(pendingFocus);
+      var pc = el && el.closest('.pcard'); if(pc && !pc.classList.contains('open')) verPul(pc, true);
       if(el){ el.focus(); el.scrollIntoView({block:'center'}); }
       pendingFocus = null;
     } else if(inApp){
@@ -921,6 +1065,7 @@ body.modal-open{overflow:hidden}
       put('pextra:' + p.id, money(c.extra));
       put('pcost:' + p.id, money(c.cost));
       put('pprice:' + p.id, money(c.price));
+      put('psp:' + p.id, money(c.price));
       var rawEl = outs['praw:' + p.id];
       if(rawEl){
         rawEl.hidden = Math.abs(c.price - c.raw) < 0.005;
@@ -944,6 +1089,7 @@ body.modal-open{overflow:hidden}
   app.addEventListener('input', function(e){
     var t = e.target, f = t.getAttribute('data-f'), k = t.getAttribute('data-k');
     if(t.id === 'm-search'){ mQuery = t.value; filtrar(); return; }
+    if(t.id === 'p-search'){ pQuery = t.value; filtrar(); return; }
     if(!f || !k || !loaded) return;
     var id = t.getAttribute('data-id');
     var v = t.value;
@@ -1004,6 +1150,8 @@ body.modal-open{overflow:hidden}
   }
   modalEl.addEventListener('click', function(e){
     if(e.target === modalEl){ closeModal(); return; }
+    var bb = e.target.closest('[data-buy]');
+    if(bb){ var mbuy = byId(S.materiales, bb.getAttribute('data-buy')); closeModal(true); if(mbuy) buyModal(mbuy); return; }
     var b = e.target.closest('[data-m]'); if(!b) return;
     if(b.getAttribute('data-m') === 'yes'){ var fn = modalYes; closeModal(true); if(fn) fn(); }
     else closeModal();
@@ -1017,6 +1165,17 @@ body.modal-open{overflow:hidden}
     if(e.shiftKey && document.activeElement === a){ e.preventDefault(); z.focus(); }
     else if(!e.shiftKey && document.activeElement === z){ e.preventDefault(); a.focus(); }
   }, true);
+  /* Lista de materiales con poco stock: se abre al tocar el indicador. */
+  function lowModal(){
+    var lows = S.materiales.filter(pocoStock).sort(function(a, b){ return a.stock / a.minimo - b.stock / b.minimo; });   // primero los más justos
+    if(!lows.length) return;
+    openModal('<div class="cboxl" style="display:flex;flex-direction:column;gap:14px"><h3 id="m-title">Materiales con poco stock</h3>' +
+      '<p class="muted">' + (lows.length === 1 ? 'Hay 1 material' : 'Hay ' + lows.length + ' materiales') + ' por debajo del mínimo que les pusiste.</p>' +
+      '<ul class="lowlist">' + lows.map(function(m){
+        return '<li><div><strong>' + esc(nombreM(m)) + '</strong><small>Quedan ' + qty(m.stock) + ' ' + uLong(m) + ' · mínimo ' + qty(m.minimo) + '</small></div>' +
+          '<button type="button" class="btn" data-buy="' + m.id + '" aria-label="Anotar una compra de ' + esc(nombreM(m)) + '">Anotar compra</button></li>';
+      }).join('') + '</ul><div class="row"><button type="button" class="btn primary" data-m="close">Cerrar</button></div></div>');
+  }
   function confirmar(o, accion){
     openModal('<div class="cbox"><div class="cico' + (o.peligro ? ' danger' : '') + '">' + ico(o.icono) + '</div><h3 id="m-title">' + esc(o.titulo) + '</h3>' +
       (o.detalle ? '<p class="muted">' + esc(o.detalle) + '</p>' : '') +
@@ -1082,6 +1241,7 @@ body.modal-open{overflow:hidden}
     if(!nombre) return {ok:false, campo:'nombre', text:'Falta el nombre de la pulsera.'};
     var id = uid();
     S.productos.push({id:id, nombre:nombre, descripcion:String(descripcion || '').trim().slice(0, MAXDESC), receta:[], manoObra:Math.max(0, manoObra || 0), otros:Math.max(0, otros || 0), ganTipo:'pct', ganValor:+S.config.margenDefault || 0, stock:0});
+    pOpen[id] = true;   // la pulsera nueva queda desplegada para cargarle los materiales
     return {ok:true, id:id, text:'Listo, la creé. Ahora agregale los materiales de la receta.'};
   }
   function pulModal(){
@@ -1219,10 +1379,20 @@ body.modal-open{overflow:hidden}
   });
 
   app.addEventListener('click', function(e){
-    var b = e.target.closest('[data-a]'); if(!b || !loaded) return;
+    var b = e.target.closest('[data-a]');
+    if(!b && loaded && angosto.matches){
+      // En celular, tocar cualquier parte del renglón de un material despliega su detalle.
+      var fila = e.target.closest('.mtable tr[data-mid]');
+      if(fila && !e.target.closest('button, a, input')) verMat(fila, !fila.classList.contains('open'));
+      return;
+    }
+    if(!b || !loaded) return;
     var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
-    if(a === 'add-m'){ matModal(null);
+    if(a === 'tog-m'){ var fm = b.closest('tr'); verMat(fm, !fm.classList.contains('open'));
+    } else if(a === 'tog-p'){ var cp = b.closest('.pcard'); verPul(cp, !cp.classList.contains('open'));
+    } else if(a === 'add-m'){ matModal(null);
     } else if(a === 'add-p'){ pulModal();
+    } else if(a === 'low-list'){ lowModal();
     } else if(a === 'edit-m'){ var me = byId(S.materiales, id); if(me) matModal(me);
     } else if(a === 'buy-m'){ var mc = byId(S.materiales, id); if(mc) buyModal(mc);
     } else if(a === 'backup'){
