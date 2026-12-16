@@ -106,24 +106,57 @@
       unwrap(await requireClient().auth.updateUser({ password: password }));
     },
     getSharedState: async function () {
-      const result = await requireClient()
-        .from('app_state')
-        .select('data')
-        .eq('id', 1)
-        .maybeSingle();
-      const row = unwrap(result);
-      return row ? row.data : null;
+      return (await this.fetchSharedState()).data;
     },
-    saveSharedState: async function (data) {
+    // Los datos del taller junto con su versión (la marca de su último guardado).
+    fetchSharedState: async function () {
+      const row = unwrap(await requireClient()
+        .from('app_state')
+        .select('data, updated_at')
+        .eq('id', 1)
+        .maybeSingle());
+      return row ? { data: row.data, version: row.updated_at } : { data: null, version: null };
+    },
+    // Solo la versión: consulta liviana para saber si otro dispositivo guardó algo.
+    getSharedVersion: async function () {
+      const row = unwrap(await requireClient()
+        .from('app_state')
+        .select('updated_at')
+        .eq('id', 1)
+        .maybeSingle());
+      return row ? row.updated_at : null;
+    },
+    // Guarda solo si nadie guardó desde `baseVersion` (la versión que este dispositivo tenía a la
+    // vista). Si otro dispositivo guardó en el medio no pisa nada: lanza un error con
+    // `conflict = true`. Devuelve la versión nueva.
+    saveSharedState: async function (data, baseVersion) {
       const client = requireClient();
       const user = unwrap(await client.auth.getUser()).user;
       if (!user) throw new Error('Tu sesión venció. Volvé a ingresar.');
-      unwrap(await client.from('app_state').upsert({
-        id: 1,
-        data: data,
-        updated_by: user.id,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'id' }));
+      // Marca con microsegundos al azar: dos guardados nunca comparten versión.
+      const stamp = new Date().toISOString().replace('Z', String(Math.floor(Math.random() * 1000)).padStart(3, '0') + 'Z');
+      const row = { data: data, updated_by: user.id, updated_at: stamp };
+      const conflict = function () {
+        const error = new Error('Otro dispositivo guardó cambios antes que este.');
+        error.conflict = true;
+        error.status = 409;
+        return error;
+      };
+      let saved;
+      if (baseVersion === null || baseVersion === undefined) {
+        // Todavía no había datos guardados: se crea la fila. Si ya existe, otro llegó primero.
+        const result = await client.from('app_state').insert(Object.assign({ id: 1 }, row)).select('updated_at');
+        if (result.error && result.error.code === '23505') throw conflict();
+        saved = unwrap(result);
+      } else {
+        saved = unwrap(await client.from('app_state')
+          .update(row)
+          .eq('id', 1)
+          .eq('updated_at', baseVersion)
+          .select('updated_at'));
+      }
+      if (!saved || !saved.length) throw conflict();
+      return saved[0].updated_at;
     }
   };
 })();
