@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Regalitos Argentinos — Entrar</title>
+<script src="/supabase-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="/supabase-client.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#F4F6FB;--fg:#182036;--muted:#5B6480;--line:#D8DEEC;--accent:#2B78C9;--surface:#fff;--err:#B13B2A}
 @media (prefers-color-scheme:dark){:root{--bg:#10152B;--fg:#EEF0F8;--muted:#9BA4C6;--line:#2F3966;--accent:#6DB0F0;--surface:#1A2142;--err:#FF9080}}
@@ -68,16 +71,6 @@ label.check input{width:auto}
   <div class="err" id="err"></div>
 </form>
 
-<div class="card hidden" id="codebox">
-  <h1>Tu código de recuperación</h1>
-  <p class="sub">Guardalo (anotalo o sacale una foto). Si olvidás la contraseña, con este código elegís una nueva
-    sin ayuda. Lo mostramos <strong>una sola vez</strong>; desde "Cuenta" podés generar otro.</p>
-  <code id="code"></code>
-  <button type="button" id="copy">Copiar código</button>
-  <label class="check"><input type="checkbox" id="saved"> Ya lo guardé</label>
-  <button type="button" id="go" disabled>Continuar</button>
-</div>
-
 <script>
 const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -92,33 +85,14 @@ $('f').addEventListener('submit', async (e) => {
   $('err').textContent = '';
   $('b1').disabled = true;
   try {
-    const r = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }),
-      credentials: 'same-origin'
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || 'No pudimos entrar');
-    if (j.recovery_code) {
-      $('f').classList.add('hidden');
-      $('code').textContent = j.recovery_code;
-      $('codebox').classList.remove('hidden');
-      return;
-    }
+    await window.regalitosSupabase.signIn($('email').value.trim(), $('password').value);
     location.href = '/';
   } catch (err) {
-    $('err').textContent = err.message === 'Failed to fetch' ? 'Sin conexión. Probá de nuevo.' : err.message;
+    $('err').textContent = err.message;
   } finally {
     $('b1').disabled = false;
   }
 });
-$('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('code').textContent); $('copy').textContent = '¡Copiado!'; }
-  catch { $('copy').textContent = 'Seleccionalo y copialo'; }
-});
-$('saved').addEventListener('change', () => { $('go').disabled = !$('saved').checked; });
-$('go').addEventListener('click', () => { location.href = '/'; });
 </script>
 <script>
 /* Ojito: muestra u oculta lo que se escribe en cada campo de contraseña. */
